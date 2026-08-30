@@ -1,0 +1,89 @@
+name: Change proposal
+description: Propose new behavior or a change to an existing public contract
+title: "[Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read the [contributor guide](https://github.com/lpborsos/spikelab-snn/blob/main/CONTRIBUTING.md), [mathematical specification](https://github.com/lpborsos/spikelab-snn/blob/main/docs/math-spec.md), [architecture](https://github.com/lpborsos/spikelab-snn/blob/main/docs/architecture.md), and [PRD](https://github.com/lpborsos/spikelab-snn/blob/main/docs/project-management/PRD.md) before proposing a change.
+  - type: input
+    id: requirement
+    attributes:
+      label: Related task or requirement ID
+      description: Link the closest PRD task or requirement. State `New scope` if none exists.
+      placeholder: SPL-000, US-0, or New scope
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Describe the concrete user or maintainer problem without prescribing an implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Observable acceptance criteria
+      description: List results that a caller, CLI user, test, or reviewer can verify.
+      placeholder: |
+        - Given ..., when ..., then ...
+        - The public output ...
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope boundaries
+      description: State what is included and explicitly excluded.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: List prerequisite tasks, APIs, decisions, or external constraints.
+      placeholder: None
+    validations:
+      required: true
+  - type: dropdown
+    id: mathematical_contract
+    attributes:
+      label: Mathematical-contract impact
+      description: Would this change equations, indexing, comparison operators, reset semantics, array orientation, or update order?
+      options:
+        - No
+        - Yes
+        - Unsure
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime_dependency
+    attributes:
+      label: Runtime-dependency impact
+      description: Would this add or replace a core runtime dependency?
+      options:
+        - No
+        - Yes
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification approach
+      description: Identify focused test types, examples, documentation, or benchmarks needed to prove the acceptance criteria.
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: MVP constraints
+      options:
+        - label: This proposal does not silently add training, batching, recurrence, GPU support, or a plugin system.
+          required: true
+        - label: I understand that mathematical changes and new runtime dependencies require maintainer approval and an ADR.
+          required: true
+        - label: I searched existing issues and the PRD for an existing task.
+          required: true

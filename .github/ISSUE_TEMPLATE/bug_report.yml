@@ -1,0 +1,76 @@
+name: Bug report
+description: Report incorrect, regressed, or undocumented existing behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read the [contributor guide](https://github.com/lpborsos/spikelab-snn/blob/main/CONTRIBUTING.md), [mathematical specification](https://github.com/lpborsos/spikelab-snn/blob/main/docs/math-spec.md), and [PRD](https://github.com/lpborsos/spikelab-snn/blob/main/docs/project-management/PRD.md) before filing. Remove secrets and private data from public reports.
+  - type: input
+    id: requirement
+    attributes:
+      label: Task or requirement ID
+      description: Link the PRD task, requirement, equation, or documented public contract.
+      placeholder: SPL-000, US-0, docs/math-spec.md section
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: State exactly what happened, including the complete error message or incorrect output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: State the expected observable result and its authoritative source.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Provide the smallest complete commands, inputs, configuration, and code needed to reproduce the problem.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include SpikeLab SNN, Python, NumPy, and operating-system versions.
+      placeholder: |
+        spikelab-snn: 0.1.0
+        Python: 3.12.3
+        NumPy: 2.0.0
+        OS: Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: mathematical_contract
+    attributes:
+      label: Mathematical-contract impact
+      description: Does the report involve equations, indexing, comparison operators, reset semantics, array orientation, or update order?
+      options:
+        - No
+        - Yes
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Additional evidence
+      description: Add deterministic seeds, trace excerpts, logs, or screenshots for visualization defects. Do not attach generated distributions or large binaries.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: I searched existing issues for this behavior.
+          required: true
+        - label: I removed secrets and private data.
+          required: true
