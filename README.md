@@ -101,7 +101,45 @@ python -c "import spikelab_snn; print(spikelab_snn.__version__)"
 spikelab-snn --help
 ````
 
-The handwritten simulation demo will be added by task SPL-023.
+## Handwritten example
+
+[`examples/handwritten.toml`](examples/handwritten.toml) records the corrected two-input, two-neuron reference configuration. Reciprocal latency encoding maps values `[2, 3]` with `scale = 6` onto the time-major input spikes
+
+```text
+[[0, 0],
+ [0, 1],
+ [1, 0],
+ [0, 0],
+ [0, 0],
+ [0, 0]]
+```
+
+Weights use the standard `(output_neurons, input_features)` orientation:
+
+```text
+W = [[ 0.5, 1.5],
+     [-1.0, 2.0]]
+```
+
+Therefore each timestep uses `I[t] = W @ X[t]`; rows select output neurons and columns select input features. This corrects the orientation ambiguity in the original handwritten notes rather than transposing spike trains or weights at runtime.
+
+The simulator then applies leak to the previous **post-reset** membrane before integrating the current:
+
+```text
+U_pre[t]  = beta * U_post[t-1] + I[t]
+S[t]      = U_pre[t] >= theta
+U_post[t] = where(S[t], 0, U_pre[t])  # hard reset
+```
+
+The original notes described leak after the step. That convention shifts membrane-trace timing; for this input it still produces the same output spike trains:
+
+```text
+node_A = [0, 1, 1, 0, 0, 0]
+node_B = [0, 1, 0, 0, 0, 0]
+counts = [2, 1]
+```
+
+`pytest tests/golden/test_handwritten.py` verifies the encoded inputs, synaptic currents, pre-reset membranes, output spikes, and post-reset membranes against explicit expected arrays at every timestep.
 
 ## Architecture
 
