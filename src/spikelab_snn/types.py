@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol, TypeAlias
+from types import MappingProxyType
+from typing import Protocol, TypeAlias, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -16,6 +19,47 @@ SpikeArray: TypeAlias = NDArray[np.bool_]
 
 ShapeDimension: TypeAlias = int | None
 """One expected array dimension; ``None`` accepts any length."""
+
+
+@dataclass(frozen=True, slots=True)
+class SimulationResult:
+    """Owned, read-only traces and metadata from one complete simulation."""
+
+    input_spikes: SpikeArray
+    synaptic_current: NDArrayFloat
+    membrane_pre_reset: NDArrayFloat
+    output_spikes: SpikeArray
+    membrane_post_reset: NDArrayFloat
+    metadata: Mapping[str, object]
+
+    def __post_init__(self) -> None:
+        """Defensively copy every trace and expose immutable top-level state."""
+        input_spikes = _readonly_copy(self.input_spikes, dtype=np.bool_)
+        synaptic_current = _readonly_copy(self.synaptic_current, dtype=np.float64)
+        membrane_pre_reset = _readonly_copy(self.membrane_pre_reset, dtype=np.float64)
+        output_spikes = _readonly_copy(self.output_spikes, dtype=np.bool_)
+        membrane_post_reset = _readonly_copy(self.membrane_post_reset, dtype=np.float64)
+
+        object.__setattr__(self, "input_spikes", input_spikes)
+        object.__setattr__(self, "synaptic_current", synaptic_current)
+        object.__setattr__(self, "membrane_pre_reset", membrane_pre_reset)
+        object.__setattr__(self, "output_spikes", output_spikes)
+        object.__setattr__(self, "membrane_post_reset", membrane_post_reset)
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+def _readonly_copy(
+    values: np.ndarray[tuple[int, ...], np.dtype[np.generic]],
+    *,
+    dtype: type[np.bool_] | type[np.float64],
+) -> np.ndarray[tuple[int, ...], np.dtype[np.bool_]] | NDArrayFloat:
+    """Return an owned, C-contiguous, read-only trace."""
+    result = np.array(values, dtype=dtype, order="C", copy=True)
+    result.flags.writeable = False
+    return cast(
+        np.ndarray[tuple[int, ...], np.dtype[np.bool_]] | NDArrayFloat,
+        result,
+    )
 
 
 class ResetMode(StrEnum):
@@ -39,5 +83,6 @@ __all__ = [
     "NDArrayFloat",
     "ResetMode",
     "ShapeDimension",
+    "SimulationResult",
     "SpikeArray",
 ]
