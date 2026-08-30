@@ -1,0 +1,163 @@
+# SpikeLab SNN Architecture
+
+**Status:** Authoritative for `v0.1.0` organization\
+**Related:** `docs/math-spec.md`, `docs/project-management/PRD.md`, `docs/adr/0001-core-design.md`
+
+## Architectural goals
+
+- Keep numerical mechanics visible and directly testable.
+- Preserve the normative array shapes and update order.
+- Keep NumPy as the only core runtime dependency.
+- Separate pure numerical behavior from file, CLI, and plotting concerns.
+- Avoid plugin systems, framework abstractions, batching, and training infrastructure in the MVP.
+
+## System context
+
+```text
+TOML / Python API / encoded spikes
+                |
+                v
+       validated configuration
+                |
+                v
+encoder -> dense projection -> LIF update -> immutable SimulationResult
+                                                   |
+                              +--------------------+-------------------+
+                              |                    |                   |
+                           decoders            serializers        visualizations
+                              |                    |                   |
+                         summaries          JSON + NPZ          Matplotlib figures
+```
+
+The Python API and CLI call the same application functions. The CLI contains argument handling and presentation only; it does not own numerical behavior.
+
+## Package map
+
+```text
+src/spikelab_snn/
+├── __init__.py          # version and deliberately small public package surface
+├── __main__.py          # python -m entry point
+├── cli.py               # CLI parsing, exit-code mapping, text/JSON presentation
+├── config.py            # immutable configuration and TOML translation
+├── types.py             # array aliases, enums, protocols, result types
+├── validation.py        # shared finite, shape, dtype, and range validation
+├── exceptions.py        # project exception hierarchy
+├── encoding/
+│   ├── rate.py          # Bernoulli rate encoder
+│   └── latency.py       # linear and reciprocal latency encoders
+├── neurons/
+│   └── lif.py           # vectorized discrete LIF state transition
+├── network.py           # dense projection and network composition
+├── simulation.py        # timestep orchestration and immutable trace creation
+├── decoding.py          # spike-count, first-spike, and parameter summaries
+├── serialization.py     # JSON metadata and NPZ trace persistence
+└── visualization.py     # optional Matplotlib adapters
+```
+
+Modules are introduced by their owning implementation tasks; this map defines boundaries, not a requirement to create empty files early.
+
+## Core data contracts
+
+### Arrays
+
+| Value             | Shape           | Dtype           |
+| ----------------- | --------------- | --------------- |
+| Encoded input `X` | `(T, N_in)`     | `numpy.bool_`   |
+| Weights `W`       | `(N_out, N_in)` | `numpy.float64` |
+| Threshold `theta` | `(N_out,)`      | `numpy.float64` |
+| Decay `beta`      | `(N_out,)`      | `numpy.float64` |
+| Current `I`       | `(T, N_out)`    | `numpy.float64` |
+| Membrane traces   | `(T, N_out)`    | `numpy.float64` |
+| Output spikes `S` | `(T, N_out)`    | `numpy.bool_`   |
+
+Public functions accept array-like inputs only where their contract says so, validate once at the boundary, and normalize to owned contiguous arrays when storage or immutability requires ownership. Internal timestep functions consume already validated arrays and do not repeat full-array validation.
+
+### Configuration
+
+Configuration objects are frozen dataclasses or an equivalently immutable typed representation. Construction normalizes scalar thresholds and decay values into vectors. TOML parsing produces plain validated configuration; it never dynamically imports classes or executes code.
+
+### Simulation result
+
+`SimulationResult` is immutable or effectively immutable and contains:
+
+- input spikes;
+- synaptic current;
+- pre-reset membrane;
+- output spikes;
+- post-reset membrane;
+- configuration and reproducibility metadata.
+
+Stored arrays are owned by the result and exposed read-only. The simulation never mutates caller-owned inputs.
+
+## Component responsibilities
+
+### Encoding
+
+Encoders convert static values into time-major boolean spike arrays. They own encoding-specific policy validation. Random encoders require a caller-provided generator or create a local generator from an explicit seed; they never use NumPy global RNG state.
+
+### Network and neurons
+
+`network.py` owns weight orientation and dense current calculation. `neurons/lif.py` owns one vectorized state transition across all output neurons. Neither module reads configuration files, writes artifacts, plots data, or formats CLI output.
+
+### Simulation
+
+`simulation.py` owns the loop over timesteps, initial-state handling, trace allocation, and result construction. A Python loop over timesteps is intentional. The main path never loops over individual neurons.
+
+### Decoding
+
+Decoders are pure consumers of output spikes and return typed summaries. They do not mutate traces or select application actions. Tie metadata is part of the decoder result rather than hidden presentation logic.
+
+### Serialization
+
+Serialization converts a result into:
+
+- summary JSON for configuration, version, seed, shapes, counts, and first-spike values;
+- NPZ for authoritative, lossless numerical traces;
+- optional CSV convenience exports.
+
+Loading uses JSON and NumPy's non-pickle array format. Pickle is prohibited. Existing files require explicit overwrite permission.
+
+### Visualization
+
+Visualization accepts completed results and returns or saves Matplotlib figures. Importing the core package must not import Matplotlib. Headless rendering is supported for CI.
+
+### CLI
+
+The `spikelab-snn` entry point maps arguments and TOML files to application calls, prints human-readable or JSON output, and maps known exceptions to documented exit codes. It must not duplicate validation or numerical formulas.
+
+## Dependency direction
+
+```text
+cli ---------------------------> config, simulation, decoding, serialization, visualization
+serialization / visualization -> result and public types
+decoding ----------------------> public types
+simulation --------------------> network, neurons, public types, validation
+network / neurons / encoding --> public types, validation
+config ------------------------> public types, validation
+public types / validation -----> NumPy and standard library only
+```
+
+Lower layers never import the CLI, serializers, or visualizations. Core modules never import optional reference frameworks. Cyclic imports are prohibited.
+
+## Error boundaries
+
+The project exception hierarchy begins with `SpikeLabSNNError` and distinguishes configuration, shape, encoding, simulation, and serialization failures. Low-level exceptions retain their original cause when translated. The CLI alone maps these exceptions to process exit codes; library callers receive typed exceptions.
+
+## Extension points
+
+MVP extension points are ordinary typed interfaces, not a runtime plugin registry:
+
+- a new encoder implements the documented encoder protocol and returns `(T, N_in)` boolean spikes;
+- a new decoder consumes immutable output spikes and returns a typed summary;
+- a new serializer consumes a completed result without affecting simulation;
+- a new visualization consumes a completed result and remains optional.
+
+New neuron models, recurrent layers, batching, or backends change core contracts and require a future ADR.
+
+## Verification architecture
+
+- Unit tests defend formulas, validation boundaries, policies, and state transitions.
+- Integration tests defend complete simulation, configuration, serialization, and CLI contracts.
+- The handwritten example is a timestep-level golden test.
+- Optional reference tests are separately marked and cannot alter normative behavior.
+- CI runs formatting, linting, strict typing, non-reference tests with at least 90% line coverage, and package build verification on Linux and Windows.
