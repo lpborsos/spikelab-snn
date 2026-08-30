@@ -88,6 +88,19 @@ print(parameter_summary.runtime_state)  # {"membrane_potential": 2}
 
 Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored network arrays are defensive, C-contiguous `float64` copies exposed as read-only. `simulate(input_spikes, network)` accepts a non-empty, time-major boolean array with shape `(timesteps, input_features)`, runs the configured dense LIF layer in timestep order, and returns a frozen `SimulationResult`. Its owned, read-only traces contain the input spikes, `float64` synaptic current, pre-reset membrane, boolean output spikes, and post-reset membrane. Configuration and shape metadata are exposed through an immutable mapping. An optional per-run `initial_membrane` overrides the network's configured initial state without changing the network. Weights are oriented as `(output_neurons, input_features)` and applied as `W @ X[t]`; positive, zero, and negative weights are supported, with no implicit bias. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
 
+Load the same validated model from TOML without editing source code:
+
+```python
+from spikelab_snn.config import load_config
+
+config = load_config("examples/handwritten.toml")
+print(config.simulation.timesteps)
+print(config.encoder.type)
+print(config.network.weights)
+```
+
+`load_config` accepts the `simulation`, `input`, `encoder`, `network`, and `output` tables shown in [`examples/handwritten.toml`](examples/handwritten.toml). Encoder types are `rate`, `linear_latency`, and `reciprocal_latency`; each accepts only its own settings. Missing fields, unknown fields, invalid enum values, invalid arrays, malformed TOML, and file errors raise `ConfigurationError` with the configuration path and relevant field context. Loaded input and network arrays are owned, read-only `float64` values.
+
 Advance one timestep by passing the network's normalized LIF parameters and the previous post-reset membrane:
 
 ```python
