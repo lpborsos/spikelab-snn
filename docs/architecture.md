@@ -119,7 +119,7 @@ Serialization converts a result into:
 - NPZ for authoritative, lossless numerical traces;
 - optional CSV convenience exports.
 
-Loading uses JSON and NumPy's non-pickle array format. Pickle is prohibited. Existing files require explicit overwrite permission.
+Loading uses JSON and NumPy's non-pickle array format. Pickle is prohibited. Direct serialization requires explicit overwrite permission for existing files. Artifact-producing CLI runs first atomically allocate an epoch-nanosecond-prefixed sibling of the configured output path, so separate runs never share a serialization target.
 
 The on-disk contract is:
 

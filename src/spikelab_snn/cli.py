@@ -35,7 +35,12 @@ from spikelab_snn.exceptions import (
 )
 from spikelab_snn.network import DenseLIFNetwork
 from spikelab_snn.sequential import iter_dataset_inputs, run_sequential_dataset
-from spikelab_snn.serialization import ArtifactPaths, load_result, save_result
+from spikelab_snn.serialization import (
+    ArtifactPaths,
+    allocate_run_directory,
+    load_result,
+    save_result,
+)
 from spikelab_snn.simulation import simulate
 from spikelab_snn.types import ResetMode, SimulationResult, SpikeArray
 
@@ -64,7 +69,6 @@ def build_parser() -> argparse.ArgumentParser:
     handwritten.add_argument("--save-json", action="store_true", help="Save summary.json.")
     handwritten.add_argument("--save-npz", action="store_true", help="Save traces.npz.")
     handwritten.add_argument("--save-csv", action="store_true", help="Save trace CSV files.")
-    handwritten.add_argument("--force", action="store_true", help="Overwrite existing artifacts.")
     _add_json_argument(handwritten)
     handwritten.set_defaults(handler=_demo_handwritten)
 
@@ -136,9 +140,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Process a .json/.jsonl dataset, or JSON Lines from '-' standard input.",
     )
     simulate_parser.add_argument("--csv", action="store_true", help="Also save trace CSV files.")
-    simulate_parser.add_argument(
-        "--force", action="store_true", help="Overwrite existing configured artifacts."
-    )
     _add_json_argument(simulate_parser)
     simulate_parser.set_defaults(handler=_simulate_config)
 
@@ -210,7 +211,6 @@ def _demo_handwritten(arguments: argparse.Namespace) -> None:
         result,
         config,
         save_csv=arguments.save_csv,
-        force=arguments.force,
     )
     _emit(_simulation_report(result, config, paths), json_output=arguments.json_output)
 
@@ -312,7 +312,6 @@ def _simulate_config(arguments: argparse.Namespace) -> None:
             result,
             config,
             save_csv=arguments.csv,
-            force=arguments.force,
         )
         _emit(_simulation_report(result, config, paths), json_output=arguments.json_output)
         return
@@ -328,7 +327,6 @@ def _simulate_config(arguments: argparse.Namespace) -> None:
         vectors,
         configuration_source=arguments.config,
         save_csv=arguments.csv,
-        force=arguments.force,
         emit_sample=lambda report: _emit_dataset_record(report, json_output=arguments.json_output),
     )
     _emit_dataset_record(summary, json_output=arguments.json_output)
@@ -360,20 +358,19 @@ def _save_configured_result(
     config: SimulationConfig,
     *,
     save_csv: bool,
-    force: bool,
 ) -> ArtifactPaths | None:
     output = config.output
     if not (output.save_json or output.save_npz or save_csv):
         return None
+    run_directory = allocate_run_directory(output.directory)
     return save_result(
         result,
-        output.directory,
+        run_directory,
         configuration=config.as_dict(),
         seed=_config_seed(config),
         save_json=output.save_json,
         save_npz=output.save_npz,
         save_csv=save_csv,
-        force=force,
     )
 
 
@@ -454,11 +451,18 @@ def _emit_dataset_record(report: Mapping[str, object], *, json_output: bool) -> 
             flush=True,
         )
         return
+    artifact_directory = report.get("artifact_directory")
+    artifact_text = (
+        f"; artifact directory: {_human_value(artifact_directory)}"
+        if artifact_directory is not None
+        else ""
+    )
     print(
         f"status: {report['status']}; "
         f"samples processed: {report['samples_processed']}; "
         f"aggregate output spike count: {report['aggregate_output_spike_count']}; "
-        f"simulation seconds: {report['simulation_seconds']}",
+        f"simulation seconds: {report['simulation_seconds']}"
+        f"{artifact_text}",
         flush=True,
     )
 

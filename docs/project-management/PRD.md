@@ -711,7 +711,8 @@ Save human-readable metadata and numerical traces.
 
 - summary JSON contains configuration, seed, shapes, spike counts, first-spike times, and package version;
 - arrays are saved losslessly to NPZ;
-- existing files are not overwritten unless `--force` is supplied;
+- each artifact-producing CLI run atomically allocates a unique `<epoch-nanoseconds>-<run-name>` directory and never replaces a prior run;
+- direct serialization does not overwrite existing files unless `force=True`;
 - output paths are printed by the CLI.
 
 ### FR-060 — Command-line interface
@@ -1009,7 +1010,7 @@ ______________________________________________________________________
 A successful simulation may create:
 
 ```text
-artifacts/<run-name>/
+artifacts/<epoch-nanoseconds>-<run-name>/
 ├── summary.json
 ├── traces.npz
 ├── input_spikes.csv
@@ -1027,6 +1028,7 @@ artifacts/<run-name>/
 - JSON must not contain large duplicated arrays by default.
 - Metadata must include configuration fields required to reproduce the run.
 - Timestamps may be included, but they must not affect deterministic numerical outputs.
+- CLI run directories are atomically allocated siblings of the configured output path; its final path component supplies `<run-name>`.
 - Config files should be copied into the artifact directory when permitted.
 
 ______________________________________________________________________

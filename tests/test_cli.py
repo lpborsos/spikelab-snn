@@ -116,9 +116,14 @@ def test_handwritten_demo_optionally_saves_each_trace_format(tmp_path: Path) -> 
         "membrane_pre_reset.csv",
         "membrane_post_reset.csv",
     }
-    assert {Path(path).name for path in report["artifact_paths"]} == expected_names
-    assert {path.name for path in output.iterdir()} == expected_names
-    assert (output / "output_spikes.csv").read_text(encoding="utf-8").splitlines() == [
+    artifact_paths = [Path(path) for path in report["artifact_paths"]]
+    assert {path.name for path in artifact_paths} == expected_names
+    run_directory = artifact_paths[0].parent
+    suffix = f"-{output.name}"
+    assert run_directory.name.endswith(suffix)
+    assert run_directory.name[: -len(suffix)].isdigit()
+    assert {path.name for path in run_directory.iterdir()} == expected_names
+    assert (run_directory / "output_spikes.csv").read_text(encoding="utf-8").splitlines() == [
         "0,0",
         "1,1",
         "1,0",
@@ -192,14 +197,16 @@ def test_simulate_saves_configured_artifacts_and_inspect_reloads_them(tmp_path: 
     assert simulated.stderr == ""
     report = json.loads(simulated.stdout)
     assert report["spike_counts"] == [2, 1]
-    assert report["artifact_paths"] == [
-        str(output / "summary.json"),
-        str(output / "traces.npz"),
-    ]
-    assert (output / "summary.json").is_file()
-    assert (output / "traces.npz").is_file()
+    artifact_paths = [Path(path) for path in report["artifact_paths"]]
+    assert [path.name for path in artifact_paths] == ["summary.json", "traces.npz"]
+    run_directory = artifact_paths[0].parent
+    suffix = f"-{output.name}"
+    assert run_directory.name.endswith(suffix)
+    assert run_directory.name[: -len(suffix)].isdigit()
+    assert (run_directory / "summary.json").is_file()
+    assert (run_directory / "traces.npz").is_file()
 
-    inspected = _run_cli(["inspect", "--result", str(output), "--json"], cwd=tmp_path)
+    inspected = _run_cli(["inspect", "--result", str(run_directory), "--json"], cwd=tmp_path)
 
     assert inspected.returncode == 0
     assert inspected.stderr == ""
@@ -235,8 +242,8 @@ def test_known_failures_use_documented_exit_codes_without_tracebacks(tmp_path: P
     )
     output = tmp_path / "existing"
     config = _write_config(tmp_path, output)
-    first_save = _run_cli(["simulate", "--config", str(config)], cwd=tmp_path)
-    overwrite = _run_cli(["simulate", "--config", str(config)], cwd=tmp_path)
+    first_save = _run_cli(["simulate", "--config", str(config), "--json"], cwd=tmp_path)
+    second_save = _run_cli(["simulate", "--config", str(config), "--json"], cwd=tmp_path)
 
     assert invalid_usage.returncode == 2
     assert "the following arguments are required: DEMO" in invalid_usage.stderr
@@ -245,9 +252,11 @@ def test_known_failures_use_documented_exit_codes_without_tracebacks(tmp_path: P
     assert validation_failure.returncode == 3
     assert "exceeds the available timesteps" in validation_failure.stderr
     assert first_save.returncode == 0
-    assert overwrite.returncode == 4
-    assert "refusing to overwrite" in overwrite.stderr
-    for completed in (invalid_usage, missing_config, validation_failure, overwrite):
+    assert second_save.returncode == 0
+    first_directory = Path(json.loads(first_save.stdout)["artifact_paths"][0]).parent
+    second_directory = Path(json.loads(second_save.stdout)["artifact_paths"][0]).parent
+    assert first_directory != second_directory
+    for completed in (invalid_usage, missing_config, validation_failure):
         assert completed.stdout == ""
         assert "Traceback" not in completed.stderr
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from numbers import Integral
@@ -42,6 +43,33 @@ class ArtifactPaths:
     summary: Path | None
     traces: Path | None
     csv: tuple[Path, ...]
+
+
+def allocate_run_directory(directory: str | os.PathLike[str]) -> Path:
+    """Atomically allocate an epoch-prefixed sibling for one CLI run."""
+    requested = Path(directory)
+    if not requested.name:
+        raise SerializationError("artifact directory must include a run name")
+
+    parent = requested.parent
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise SerializationError(f"unable to prepare artifact parent {parent}: {error}") from error
+
+    epoch_ns = time.time_ns()
+    while True:
+        run_directory = parent / f"{epoch_ns}-{requested.name}"
+        try:
+            run_directory.mkdir()
+        except FileExistsError:
+            epoch_ns += 1
+            continue
+        except OSError as error:
+            raise SerializationError(
+                f"unable to allocate artifact directory {run_directory}: {error}"
+            ) from error
+        return run_directory
 
 
 def save_result(
@@ -253,4 +281,4 @@ def _validate_summary(
         raise SerializationError(f"{path}: first_spike_times do not match traces.npz")
 
 
-__all__ = ["ArtifactPaths", "load_result", "save_result"]
+__all__ = ["ArtifactPaths", "allocate_run_directory", "load_result", "save_result"]

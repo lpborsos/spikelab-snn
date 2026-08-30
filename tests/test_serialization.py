@@ -16,7 +16,7 @@ from spikelab_snn.config import (
 )
 from spikelab_snn.encoding import ReciprocalLatencyEncoder
 from spikelab_snn.exceptions import SerializationError
-from spikelab_snn.serialization import load_result, save_result
+from spikelab_snn.serialization import allocate_run_directory, load_result, save_result
 from spikelab_snn.simulation import simulate
 from spikelab_snn.types import SimulationResult
 
@@ -27,6 +27,21 @@ _TRACE_NAMES = (
     "output_spikes",
     "membrane_post_reset",
 )
+
+
+def test_run_directory_allocation_increments_a_colliding_epoch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requested = tmp_path / "artifacts" / "sequential"
+    collision = requested.parent / "123-sequential"
+    collision.mkdir(parents=True)
+    monkeypatch.setattr("spikelab_snn.serialization.time.time_ns", lambda: 123)
+
+    allocated = allocate_run_directory(requested)
+
+    assert allocated == requested.parent / "124-sequential"
+    assert allocated.is_dir()
+    assert collision.is_dir()
 
 
 def test_result_serialization_round_trip_preserves_metadata_and_all_traces(

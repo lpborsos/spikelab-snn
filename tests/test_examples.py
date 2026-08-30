@@ -77,7 +77,7 @@ def test_sequential_config_executes_inline_dataset_example(tmp_path: Path) -> No
     assert [record["sample_index"] for record in records[:-1]] == [0, 1, 2]
     assert records[-1]["record_type"] == "summary"
     assert records[-1]["samples_processed"] == 3
-    output = tmp_path / "artifacts" / "sequential"
+    output = tmp_path / str(records[-1]["artifact_directory"])
     assert (output / "manifest.jsonl").is_file()
     for sample_index in range(3):
         sample = output / "samples" / f"{sample_index:06d}"

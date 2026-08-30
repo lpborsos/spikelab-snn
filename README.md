@@ -209,10 +209,10 @@ spikelab-snn demo handwritten
 spikelab-snn encode rate --values 0.1 0.8 --timesteps 6 --seed 7
 spikelab-snn encode latency --method reciprocal --scale 6 --values 2 3 --timesteps 6
 spikelab-snn simulate --config examples/handwritten.toml
-spikelab-snn inspect --result artifacts/handwritten
+spikelab-snn inspect --result <artifact-directory-printed-by-simulate>
 ```
 
-Add `--json` to any leaf command for machine-readable output. The handwritten demo runs without files or network access. `--output <directory>` saves its JSON and NPZ artifacts; select formats explicitly with `--save-json`, `--save-npz`, or `--save-csv`. Configured simulations use their `[output]` directory and accept `--csv` for additional trace CSV files. Existing artifacts require `--force`.
+Add `--json` to any leaf command for machine-readable output. The handwritten demo runs without files or network access. `--output <directory>` saves its JSON and NPZ artifacts; select formats explicitly with `--save-json`, `--save-npz`, or `--save-csv`. Configured simulations use their `[output]` directory as a run-name template and accept `--csv` for additional trace CSV files. Each artifact-producing CLI invocation atomically allocates a sibling named `<epoch-nanoseconds>-<run-name>`, and the emitted artifact paths identify that directory.
 
 Process independent static vectors sequentially by replacing the configured `[input].values` for one invocation:
 
@@ -224,9 +224,9 @@ produce-samples | spikelab-snn simulate \
   --config examples/sequential.toml --inputs-file - --json
 ```
 
-The bundled [`examples/sequential.toml`](examples/sequential.toml) is ready to use and writes JSON and NPZ sample artifacts to `artifacts/sequential`. A second run against that directory requires `--force`.
+The bundled [`examples/sequential.toml`](examples/sequential.toml) is ready to use and writes each invocation's JSON and NPZ sample artifacts to a unique directory such as `artifacts/1788100000000000000-sequential`. Consecutive runs never replace or block on an earlier run.
 
-`--inputs-json` accepts a JSON array of vectors. `--inputs-file` selects `.json`, case-insensitive `.jsonl`, or `-` for JSON Lines on standard input; JSON Lines sources are consumed and reported incrementally. Dataset `--json` output is JSON Lines with one flushed sample record followed by one completion summary. Each sample starts from the configured initial membrane; a rate encoder instead keeps one seeded local random stream across samples. Requested JSON, NPZ, or CSV artifacts are written below the configured output directory as `samples/NNNNNN/` with an append-only `manifest.jsonl`. Dataset `--force` replaces only a recognized prior dataset root.
+`--inputs-json` accepts a JSON array of vectors. `--inputs-file` selects `.json`, case-insensitive `.jsonl`, or `-` for JSON Lines on standard input; JSON Lines sources are consumed and reported incrementally. Dataset `--json` output is JSON Lines with one flushed sample record followed by one completion summary. Each sample starts from the configured initial membrane; a rate encoder instead keeps one seeded local random stream across samples. Requested JSON, NPZ, or CSV artifacts are written below the allocated run directory as `samples/NNNNNN/` with an append-only `manifest.jsonl`. The manifest header and completion summary include `artifact_directory`.
 
 Handled usage and configuration errors exit with status 2, simulation or validation errors with status 3, and serialization errors with status 4.
 
