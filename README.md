@@ -2,7 +2,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Pre-alpha. Core types, validated immutable network configuration, and rate and latency encoding are available; simulation is not yet implemented.
+> **Status:** Pre-alpha. Core types, spike encoders, dense synaptic projection, and the vectorized LIF transition are available; complete simulation traces are not yet implemented.
 
 ## Scope
 
@@ -51,7 +51,7 @@ Linear inputs outside `[0, 1]` always raise `EncodingError`. Reciprocal non-posi
 
 Core validation and immutable dense LIF network configuration are also available:
 
-```python
+````python
 import numpy as np
 
 from spikelab_snn.network import DenseLIFNetwork
@@ -65,18 +65,40 @@ network = DenseLIFNetwork(
     initial_membrane=0.0,
 )
 
-print(network.weights.shape)
+input_spikes = np.array([[True, False], [False, True]], dtype=np.bool_)
+synaptic_current = network.project(input_spikes)
+
+print(synaptic_current.shape)  # (2 timesteps, 2 output neurons)
 print(network.threshold)
+
+Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored arrays are defensive, C-contiguous `float64` copies exposed as read-only. `network.project(input_spikes)` accepts a non-empty, time-major boolean array with shape `(timesteps, input_features)` and returns `float64` synaptic current with shape `(timesteps, output_neurons)`. Weights are oriented as `(output_neurons, input_features)` and applied as `W @ X[t]`; positive, zero, and negative weights are supported, with no implicit bias. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
+
+Advance one timestep by passing the network's normalized LIF parameters and the previous post-reset membrane:
+
+```python
+from spikelab_snn.neurons import lif_step
+
+step = lif_step(
+    synaptic_current=synaptic_current[0],
+    previous_membrane=network.initial_membrane,
+    beta=network.beta,
+    threshold=network.threshold,
+    reset_mode=network.reset_mode,
+)
+
+print(step.membrane_pre_reset)
+print(step.output_spikes)
+print(step.membrane_post_reset)
 ```
 
-Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored arrays are defensive, C-contiguous `float64` copies exposed as read-only. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
+The update order is `U_pre = beta * U_previous_post + I`, followed by the inclusive threshold comparison `U_pre >= threshold`. Hard reset sets a firing neuron's membrane to zero. Soft reset subtracts exactly one threshold, so each neuron emits at most one boolean spike in a timestep even when its post-reset membrane remains above threshold. `lif_step` is vectorized across neurons and does not mutate its input arrays.
 
 Package and CLI metadata remain available:
 
 ```bash
 python -c "import spikelab_snn; print(spikelab_snn.__version__)"
 spikelab-snn --help
-```
+````
 
 The handwritten simulation demo will be added by task SPL-023.
 
