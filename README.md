@@ -2,7 +2,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Pre-alpha. Core types, spike encoders, dense synaptic projection, and the vectorized LIF transition are available; complete simulation traces are not yet implemented.
+> **Status:** Pre-alpha. Core types, spike encoders, dense projection, vectorized LIF transitions, and immutable complete simulation traces are available.
 
 ## Scope
 
@@ -55,6 +55,7 @@ Core validation and immutable dense LIF network configuration are also available
 import numpy as np
 
 from spikelab_snn.network import DenseLIFNetwork
+from spikelab_snn.simulation import simulate
 from spikelab_snn.types import ResetMode
 
 network = DenseLIFNetwork(
@@ -66,12 +67,12 @@ network = DenseLIFNetwork(
 )
 
 input_spikes = np.array([[True, False], [False, True]], dtype=np.bool_)
-synaptic_current = network.project(input_spikes)
+result = simulate(input_spikes, network)
 
-print(synaptic_current.shape)  # (2 timesteps, 2 output neurons)
-print(network.threshold)
+print(result.synaptic_current.shape)  # (2 timesteps, 2 output neurons)
+print(result.output_spikes)
 
-Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored arrays are defensive, C-contiguous `float64` copies exposed as read-only. `network.project(input_spikes)` accepts a non-empty, time-major boolean array with shape `(timesteps, input_features)` and returns `float64` synaptic current with shape `(timesteps, output_neurons)`. Weights are oriented as `(output_neurons, input_features)` and applied as `W @ X[t]`; positive, zero, and negative weights are supported, with no implicit bias. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
+Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored network arrays are defensive, C-contiguous `float64` copies exposed as read-only. `simulate(input_spikes, network)` accepts a non-empty, time-major boolean array with shape `(timesteps, input_features)`, runs the configured dense LIF layer in timestep order, and returns a frozen `SimulationResult`. Its owned, read-only traces contain the input spikes, `float64` synaptic current, pre-reset membrane, boolean output spikes, and post-reset membrane. Configuration and shape metadata are exposed through an immutable mapping. An optional per-run `initial_membrane` overrides the network's configured initial state without changing the network. Weights are oriented as `(output_neurons, input_features)` and applied as `W @ X[t]`; positive, zero, and negative weights are supported, with no implicit bias. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
 
 Advance one timestep by passing the network's normalized LIF parameters and the previous post-reset membrane:
 
@@ -79,7 +80,7 @@ Advance one timestep by passing the network's normalized LIF parameters and the 
 from spikelab_snn.neurons import lif_step
 
 step = lif_step(
-    synaptic_current=synaptic_current[0],
+    synaptic_current=result.synaptic_current[0],
     previous_membrane=network.initial_membrane,
     beta=network.beta,
     threshold=network.threshold,
