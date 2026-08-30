@@ -6,7 +6,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Pre-alpha. Core types, spike encoders, dense projection, vectorized LIF transitions, immutable simulation traces, output decoders, and model-category summaries are available.
+> **Status:** Preparing the `v0.1.0` release candidate. The core simulator, CLI, executable examples, mathematical verification, and documentation are complete; the candidate tag follows a green cross-platform quality gate.
 
 ## Features
 
