@@ -154,6 +154,47 @@ class SimulationConfig:
                 f"got {input_features} and {network_features}"
             )
 
+    def as_dict(self) -> dict[str, object]:
+        """Return the complete configuration as JSON-compatible values."""
+        encoder: dict[str, object] = {"type": self.encoder.type.value}
+        if isinstance(self.encoder, RateEncoderConfig):
+            encoder.update(
+                {
+                    "seed": self.encoder.seed,
+                    "max_expected_value": self.encoder.max_expected_value,
+                    "clip": self.encoder.clip,
+                }
+            )
+        elif isinstance(self.encoder, LinearLatencyEncoderConfig):
+            encoder["zero_policy"] = self.encoder.zero_policy.value
+        else:
+            encoder.update(
+                {
+                    "scale": self.encoder.scale,
+                    "out_of_range": self.encoder.out_of_range.value,
+                    "non_positive": self.encoder.non_positive.value,
+                }
+            )
+
+        return {
+            "simulation": {"timesteps": self.simulation.timesteps},
+            "input": {"values": self.input.values.tolist()},
+            "encoder": encoder,
+            "network": {
+                "weights": self.network.weights.tolist(),
+                "threshold": self.network.threshold.tolist(),
+                "beta": self.network.beta.tolist(),
+                "reset_mode": self.network.reset_mode.value,
+                "initial_membrane": self.network.initial_membrane.tolist(),
+            },
+            "output": {
+                "directory": str(self.output.directory),
+                "save_json": self.output.save_json,
+                "save_npz": self.output.save_npz,
+                "save_plots": self.output.save_plots,
+            },
+        }
+
 
 def load_config(path: str | os.PathLike[str]) -> SimulationConfig:
     """Load and validate a complete simulation configuration from ``path``."""
