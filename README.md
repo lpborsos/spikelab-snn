@@ -2,7 +2,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Pre-alpha. The repository scaffold and normative specifications are being established for `v0.1.0`.
+> **Status:** Pre-alpha. Core types and validated immutable network configuration are available; encoding and simulation are not yet implemented.
 
 ## Scope
 
@@ -23,7 +23,29 @@ On Windows, activate the environment with `.venv\Scripts\activate`.
 
 ## Quick start
 
-The scaffold exposes package and CLI metadata:
+Core validation and immutable dense LIF network configuration are available:
+
+```python
+import numpy as np
+
+from spikelab_snn.network import DenseLIFNetwork
+from spikelab_snn.types import ResetMode
+
+network = DenseLIFNetwork(
+    weights=np.array([[0.5, -0.25], [1.0, 0.75]]),
+    threshold=np.array([1.0, 1.5]),
+    beta=0.5,
+    reset_mode=ResetMode.HARD,
+    initial_membrane=0.0,
+)
+
+print(network.weights.shape)
+print(network.threshold)
+```
+
+Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored arrays are defensive, C-contiguous `float64` copies exposed as read-only. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
+
+Package and CLI metadata remain available:
 
 ```bash
 python -c "import spikelab_snn; print(spikelab_snn.__version__)"
