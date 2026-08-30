@@ -34,6 +34,14 @@ python -m pip install -e ".[dev,viz]"
 
 On Windows, activate the environment with `.venv\Scripts\activate`.
 
+The optional snnTorch comparison is not part of the core or visualization installation. Install it only when running the separately marked reference tests. The CPU wheel is sufficient; substitute the platform-appropriate PyTorch install when accelerator support is required:
+
+```bash
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e ".[dev,reference]"
+pytest -m reference tests/reference
+```
+
 ## Quick start
 
 Rate encoding uses an explicit seed or injected `numpy.random.Generator` and returns a time-major boolean array:
@@ -312,6 +320,8 @@ mypy src/spikelab_snn
 pytest -m "not reference" --cov=spikelab_snn --cov-fail-under=90
 python -m build
 ```
+
+The required gate excludes external reference libraries. CI runs `pytest -m reference tests/reference` in a separate job with the `reference` extra installed; [`docs/verification.md`](docs/verification.md) records the aligned conventions and known differences.
 
 ## Limitations
 

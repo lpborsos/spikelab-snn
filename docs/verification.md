@@ -80,22 +80,40 @@ The source notes used a different leak placement and contained a weight-orientat
 | CLI commands, JSON output, and exit-code mapping                                     | `tests/test_cli.py`                                                                   |
 | Headless plotting and optional dependency boundary                                   | `tests/test_visualization.py`                                                         |
 | Executable repository examples                                                       | `tests/test_examples.py`                                                              |
+| Convention-aligned dense LIF traces against optional snnTorch                        | `tests/reference/test_snntorch_lif.py`                                                |
 
 The focused golden test is useful for diagnosing numerical drift. The complete non-reference suite also defends validation, immutability, serialization, CLI, and packaging-facing behavior that a single numerical example cannot cover.
 
 ## Optional reference comparisons
 
-Tests marked `reference` may compare a deliberately aligned SpikeLab SNN case with an optional external implementation. They are excluded from the required suite with `-m "not reference"` because the external package is not a core dependency.
+[`tests/reference/test_snntorch_lif.py`](../tests/reference/test_snntorch_lif.py) compares two deterministic dense LIF simulations with snnTorch `Leaky`: hard reset against `reset_mechanism="zero"` and soft reset against `reset_mechanism="subtract"`. Both cases compare the full dense-current, output-spike, and post-reset membrane traces.
 
-A passing comparison can show that one selected case agrees after matching timestep order, reset convention, thresholds, dtypes, and array orientation. It does not prove:
+Install and run the optional comparison independently:
 
-- that the external implementation defines SpikeLab SNN's equations;
-- equivalence for untested inputs, policies, or future versions;
-- biological fidelity;
-- numerical identity across platforms;
-- correctness of serialization, CLI behavior, or other non-numerical contracts.
+```bash
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e ".[dev,reference]"
+pytest -m reference tests/reference
+```
 
-A disagreement must be investigated as a convention or implementation difference. It must not be resolved by changing the normative equations to match the reference package.
+The comparison aligns these conventions deliberately:
+
+- PyTorch tensors use `float64` to match SpikeLab SNN rather than PyTorch's usual `float32` default.
+- `reset_delay=False` makes snnTorch apply the selected reset in the firing timestep.
+- The input is advanced one unbatched timestep at a time, and the dense weight matrix uses `(output_neurons, input_features)` orientation.
+- Selected membrane values cross thresholds strictly; none equal a threshold.
+- Soft-reset inputs keep each post-reset membrane below threshold, avoiding repeated-reset behavior outside the selected comparison.
+
+Known differences remain explicit:
+
+- SpikeLab SNN fires on `U_pre >= theta`; snnTorch's disabled-surrogate path fires on `U > theta`. Threshold-equality behavior is therefore excluded from the comparison and remains covered by SpikeLab SNN's own unit tests.
+- SpikeLab SNN validates `beta` in `[0, 1]`; snnTorch clips `beta` during its forward pass. The comparison supplies already-valid values and does not compare invalid-input policy.
+- snnTorch defaults to subtractive reset with delayed reset, while SpikeLab SNN requires an explicit hard or soft reset applied in the firing timestep. The tests override both snnTorch defaults.
+- snnTorch supports training, batching, autograd, and accelerator execution that are outside SpikeLab SNN's model and comparison scope.
+
+The `reference` extra and separate CI job are development-only. Production code never imports PyTorch or snnTorch, and the required suite excludes marked tests with `-m "not reference"`.
+
+A passing comparison shows agreement only for the selected aligned traces. It does not prove that snnTorch defines SpikeLab SNN's equations, equivalence for untested inputs or future versions, biological fidelity, numerical identity across platforms, or correctness of non-numerical contracts. A disagreement must be investigated as a convention or implementation difference; the normative equations must not be changed merely to match the reference package.
 
 ## Reproducibility limits
 
