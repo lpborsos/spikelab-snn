@@ -2,7 +2,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Pre-alpha. Core types, spike encoders, dense projection, vectorized LIF transitions, and immutable complete simulation traces are available.
+> **Status:** Pre-alpha. Core types, spike encoders, dense projection, vectorized LIF transitions, immutable simulation traces, output decoders, and model-category summaries are available.
 
 ## Scope
 
@@ -54,6 +54,11 @@ Core validation and immutable dense LIF network configuration are also available
 ````python
 import numpy as np
 
+from spikelab_snn.decoding import (
+    FirstSpikeDecoder,
+    SpikeCountDecoder,
+    summarize_parameters,
+)
 from spikelab_snn.network import DenseLIFNetwork
 from spikelab_snn.simulation import simulate
 from spikelab_snn.types import ResetMode
@@ -71,6 +76,15 @@ result = simulate(input_spikes, network)
 
 print(result.synaptic_current.shape)  # (2 timesteps, 2 output neurons)
 print(result.output_spikes)
+count_result = SpikeCountDecoder().decode(result.output_spikes)
+first_spike_result = FirstSpikeDecoder().decode(result.output_spikes)
+parameter_summary = summarize_parameters(network)
+
+print(count_result.counts, count_result.winner, count_result.ties)
+print(first_spike_result.first_spikes, first_spike_result.winner, first_spike_result.ties)
+print(parameter_summary.parameters)  # {"weights": 4}
+print(parameter_summary.hyperparameters)  # {"threshold": 2, "beta": 2}
+print(parameter_summary.runtime_state)  # {"membrane_potential": 2}
 
 Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored network arrays are defensive, C-contiguous `float64` copies exposed as read-only. `simulate(input_spikes, network)` accepts a non-empty, time-major boolean array with shape `(timesteps, input_features)`, runs the configured dense LIF layer in timestep order, and returns a frozen `SimulationResult`. Its owned, read-only traces contain the input spikes, `float64` synaptic current, pre-reset membrane, boolean output spikes, and post-reset membrane. Configuration and shape metadata are exposed through an immutable mapping. An optional per-run `initial_membrane` overrides the network's configured initial state without changing the network. Weights are oriented as `(output_neurons, input_features)` and applied as `W @ X[t]`; positive, zero, and negative weights are supported, with no implicit bias. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
 
