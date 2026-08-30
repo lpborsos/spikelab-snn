@@ -2,7 +2,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Pre-alpha. Core types and validated immutable network configuration are available; encoding and simulation are not yet implemented.
+> **Status:** Pre-alpha. Core types, validated immutable network configuration, and Bernoulli rate encoding are available; simulation is not yet implemented.
 
 ## Scope
 
@@ -23,7 +23,18 @@ On Windows, activate the environment with `.venv\Scripts\activate`.
 
 ## Quick start
 
-Core validation and immutable dense LIF network configuration are available:
+Rate encoding uses an explicit seed or injected `numpy.random.Generator` and returns a time-major boolean array:
+
+```python
+from spikelab_snn.encoding import RateEncoder
+
+spikes = RateEncoder(seed=7).encode([0.4, 0.6], timesteps=10)
+print(spikes.shape)  # (10, 2)
+```
+
+Inputs are normalized to `[0, 1]` by default. Supply `max_expected_value` for scaled inputs. Out-of-range probabilities raise `EncodingError` unless clipping is explicitly enabled with `clip=True`.
+
+Core validation and immutable dense LIF network configuration are also available:
 
 ```python
 import numpy as np
