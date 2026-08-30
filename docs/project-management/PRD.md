@@ -1,20 +1,20 @@
 # SpikeLab SNN — Product Requirements Document
 
-**Document status:** Implementation-ready  
-**Version:** 1.0  
-**Target release:** `v0.1.0`  
-**Project type:** Open-source educational software library and portfolio project  
-**Working product name:** SpikeLab SNN  
-**Recommended repository name:** `spikelab-snn`  
-**Recommended Python distribution name:** `spikelab-snn`  
-**Recommended import package:** `spikelab`  
-**Primary implementation language:** Python 3.11+  
-**Planned implementation window:** Four weekends of concentrated work  
-**Owner:** Repository maintainer  
+**Document status:** Implementation-ready\
+**Version:** 1.0\
+**Target release:** `v0.1.0`\
+**Project type:** Open-source educational software library and portfolio project\
+**Working product name:** SpikeLab SNN\
+**Recommended repository name:** `spikelab-snn`\
+**Recommended Python distribution name:** `spikelab-snn`\
+**Recommended import package:** `spikelab_snn`
+**Primary implementation language:** Python 3.11+\
+**Planned implementation window:** Four weekends of concentrated work\
+**Owner:** Repository maintainer
 
-> **Naming note:** “SpikeLab” is already used by another public neuroscience project. Keep “SpikeLab SNN” as the working portfolio name, but re-check GitHub and package-index availability before publication and use a distinct repository/distribution name.
+> **Naming note:** “SpikeLab” is already used by UC Santa Cruz's public neuroscience project. Use “SpikeLab SNN” as the product name, `spikelab-snn` for the repository, Python distribution, and CLI, and `spikelab_snn` for the import package.
 
----
+______________________________________________________________________
 
 ## 1. Executive Summary
 
@@ -38,7 +38,7 @@ The MVP does **not** train a model. Weights, thresholds, leak values, inputs, an
 
 The core library will use NumPy and run entirely on a CPU. A GPU is not required. Optional development-only comparison tests may validate selected behavior against an established SNN library, but the production implementation must not call that library.
 
----
+______________________________________________________________________
 
 ## 2. Research and Specification Basis
 
@@ -67,16 +67,16 @@ Technical conventions were informed by official documentation for:
 
 The project remains an original educational implementation. Reference libraries are used to validate concepts and selected outputs, not as production dependencies or sources to copy.
 
----
+______________________________________________________________________
 
 ## 3. Problem Statement
 
 Many introductory SNN portfolio repositories are either:
 
 1. thin wrappers around a tutorial or high-level framework;
-2. training notebooks that obscure the timestep mechanics;
-3. mathematically ambiguous about update ordering, reset behavior, and tensor orientation; or
-4. difficult for reviewers to reproduce.
+1. training notebooks that obscure the timestep mechanics;
+1. mathematically ambiguous about update ordering, reset behavior, and tensor orientation; or
+1. difficult for reviewers to reproduce.
 
 A hiring reviewer should be able to inspect SpikeLab SNN and determine that the author understands:
 
@@ -91,7 +91,7 @@ A hiring reviewer should be able to inspect SpikeLab SNN and determine that the 
 
 The project must expose those mechanisms directly and make every important numerical choice explicit.
 
----
+______________________________________________________________________
 
 ## 4. Product Vision
 
@@ -99,7 +99,7 @@ Create a compact, rigorous, inspectable SNN simulation library that a learner ca
 
 A reviewer should be able to clone the repository, run one command, reproduce the handwritten example, inspect every timestep, and verify the implementation through tests in less than ten minutes.
 
----
+______________________________________________________________________
 
 ## 5. Goals
 
@@ -123,7 +123,7 @@ Make implementation tasks small, ordered, testable, and constrained so coding ag
 
 Keep the MVP deliberately limited to a CPU-based, unbatched, feedforward simulator with fixed weights and one neuron model.
 
----
+______________________________________________________________________
 
 ## 6. Non-Goals
 
@@ -149,7 +149,7 @@ The following are explicitly outside `v0.1.0`:
 
 These exclusions are scope controls, not judgments about future value.
 
----
+______________________________________________________________________
 
 ## 7. Target Users and Reviewers
 
@@ -204,7 +204,7 @@ Needs a project that can be completed and polished within four weekends.
 - straightforward release process;
 - small, independently mergeable tasks.
 
----
+______________________________________________________________________
 
 ## 8. User Stories
 
@@ -244,30 +244,30 @@ As a reviewer, I want automated tests for every mathematical rule and each times
 
 As an agentic engineer, I want documented interfaces and invariants so I can add an encoder or decoder without altering existing behavior.
 
----
+______________________________________________________________________
 
 ## 9. Product Decisions
 
 These decisions are authoritative for `v0.1.0`.
 
-| Decision | Selected approach | Rationale |
-|---|---|---|
-| Core framework | NumPy | Makes mechanics visible and avoids high-level SNN abstraction. |
-| Execution device | CPU | Sufficient for the intended simulation size and four-weekend scope. |
-| Training | None | Fixed weights better isolate inference mechanics. |
-| Array convention | Time-major | Simplifies timestep inspection: `(timesteps, features)`. |
-| Weight convention | `(output_neurons, input_features)` | Matches common dense-layer notation `I[t] = W @ x[t]`. |
-| Simulation batching | Unbatched | Prevents shape complexity from obscuring fundamentals. |
-| Neuron model | Discrete LIF | Smallest model that demonstrates temporal state, leak, threshold, and reset. |
-| Reset modes | Hard and soft | Demonstrates the two common simplified reset semantics. |
-| Randomness | Injected local RNG | Avoids hidden global state and supports reproducibility. |
-| Configuration | TOML | Human-readable and parseable with Python 3.11 standard library. |
-| Output storage | JSON metadata plus NPZ arrays | Human-readable summaries and lossless numerical traces. |
-| Core visualization | Matplotlib optional extra | Keeps plotting out of the minimal installation. |
-| Public API stability | Stable within `0.1.x` except documented bug fixes | Allows examples and tests to remain reliable. |
-| Bias term | Not implemented in MVP | Avoids conflating ANN bias with SNN threshold. |
+| Decision             | Selected approach                                 | Rationale                                                                    |
+| -------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Core framework       | NumPy                                             | Makes mechanics visible and avoids high-level SNN abstraction.               |
+| Execution device     | CPU                                               | Sufficient for the intended simulation size and four-weekend scope.          |
+| Training             | None                                              | Fixed weights better isolate inference mechanics.                            |
+| Array convention     | Time-major                                        | Simplifies timestep inspection: `(timesteps, features)`.                     |
+| Weight convention    | `(output_neurons, input_features)`                | Matches common dense-layer notation `I[t] = W @ x[t]`.                       |
+| Simulation batching  | Unbatched                                         | Prevents shape complexity from obscuring fundamentals.                       |
+| Neuron model         | Discrete LIF                                      | Smallest model that demonstrates temporal state, leak, threshold, and reset. |
+| Reset modes          | Hard and soft                                     | Demonstrates the two common simplified reset semantics.                      |
+| Randomness           | Injected local RNG                                | Avoids hidden global state and supports reproducibility.                     |
+| Configuration        | TOML                                              | Human-readable and parseable with Python 3.11 standard library.              |
+| Output storage       | JSON metadata plus NPZ arrays                     | Human-readable summaries and lossless numerical traces.                      |
+| Core visualization   | Matplotlib optional extra                         | Keeps plotting out of the minimal installation.                              |
+| Public API stability | Stable within `0.1.x` except documented bug fixes | Allows examples and tests to remain reliable.                                |
+| Bias term            | Not implemented in MVP                            | Avoids conflating ANN bias with SNN threshold.                               |
 
----
+______________________________________________________________________
 
 ## 10. Mathematical Specification
 
@@ -291,7 +291,7 @@ Scalar `theta` and `beta` inputs may be broadcast to all output neurons during v
 ### 10.2 Numeric types
 
 - Weights, currents, thresholds, beta values, and membrane traces use `numpy.float64` by default.
-- Spike arrays use `numpy.uint8` or `numpy.bool_`; the selected type must be consistent across the public API.
+- Spike arrays use `numpy.bool_` consistently across the public API: `True` means a spike occurred and `False` means no spike occurred.
 - All numeric inputs must be finite.
 - NaN and infinity must be rejected with a descriptive exception.
 
@@ -371,7 +371,7 @@ theta > 0
 Inputs may be supplied either:
 
 1. already normalized to `[0, 1]`; or
-2. with an explicit positive `max_expected_value`.
+1. with an explicit positive `max_expected_value`.
 
 When a maximum is provided:
 
@@ -469,7 +469,7 @@ The library must clearly distinguish:
 
 The parameter-summary utility must report these categories separately rather than combining all stored values into one ambiguous count.
 
----
+______________________________________________________________________
 
 ## 11. Reference Handwritten Example
 
@@ -564,7 +564,7 @@ A golden integration test must assert, at every timestep:
 
 The documentation must explain that applying leak before integration differs in trace timing from the original handwritten leak-after-step description, although the selected example produces the same output spikes.
 
----
+______________________________________________________________________
 
 ## 12. Functional Requirements
 
@@ -575,7 +575,7 @@ The project must install in editable mode from a fresh virtual environment using
 **Acceptance criteria:**
 
 - `python -m pip install -e ".[dev,viz]"` succeeds;
-- `python -c "import spikelab"` exits successfully;
+- `python -c "import spikelab_snn"` exits successfully;
 - the CLI entry point is available.
 
 ### FR-002 — Core type and shape validation
@@ -716,16 +716,16 @@ Save human-readable metadata and numerical traces.
 
 ### FR-060 — Command-line interface
 
-Provide a stable CLI named `spikelab`.
+Provide a stable CLI named `spikelab-snn`.
 
 Required commands:
 
 ```text
-spikelab demo handwritten
-spikelab encode rate
-spikelab encode latency
-spikelab simulate --config <file>
-spikelab inspect --result <file>
+spikelab-snn demo handwritten
+spikelab-snn encode rate
+spikelab-snn encode latency
+spikelab-snn simulate --config <file>
+spikelab-snn inspect --result <file>
 ```
 
 **Acceptance criteria:**
@@ -777,9 +777,9 @@ Provide executable examples rather than notebook-only logic.
 Required examples:
 
 1. handwritten reciprocal-latency simulation;
-2. seeded rate encoding of `[0.4, 0.6]`;
-3. hard-reset versus soft-reset comparison;
-4. negative inhibitory weight example.
+1. seeded rate encoding of `[0.4, 0.6]`;
+1. hard-reset versus soft-reset comparison;
+1. negative inhibitory weight example.
 
 **Acceptance criteria:**
 
@@ -798,7 +798,7 @@ Provide development-only tests comparing selected behavior with an established i
 - mismatched conventions are documented rather than hidden;
 - the production package never imports the reference library.
 
----
+______________________________________________________________________
 
 ## 13. Non-Functional Requirements
 
@@ -844,7 +844,7 @@ Provide development-only tests comparing selected behavior with an established i
 
 ### NFR-007 — Test quality
 
-- Minimum line coverage: 90% for `src/spikelab`.
+- Minimum line coverage: 90% for `src/spikelab_snn`.
 - Mathematical branches, reset modes, encoder policies, errors, and tie handling require direct tests.
 - Tests must be isolated and order-independent.
 - Slow or optional-reference tests use pytest markers.
@@ -871,21 +871,21 @@ Provide development-only tests comparing selected behavior with an established i
 - Detailed requirements remain in this PRD and focused documents.
 - Agents must be able to discover all verification commands without asking the maintainer.
 
----
+______________________________________________________________________
 
 ## 14. Public API Requirements
 
 The exact internal implementation may vary, but the MVP should expose an API equivalent to the following.
 
 ```python
-from spikelab.encoding import (
+from spikelab_snn.encoding import (
     LinearLatencyEncoder,
     RateEncoder,
     ReciprocalLatencyEncoder,
 )
-from spikelab.network import DenseLIFNetwork
-from spikelab.decoding import FirstSpikeDecoder, SpikeCountDecoder
-from spikelab.simulation import simulate
+from spikelab_snn.network import DenseLIFNetwork
+from spikelab_snn.decoding import FirstSpikeDecoder, SpikeCountDecoder
+from spikelab_snn.simulation import simulate
 ```
 
 ### 14.1 Encoder interface
@@ -932,7 +932,7 @@ Immutability may be implemented with frozen dataclasses and read-only NumPy arra
 Required project-specific exceptions:
 
 ```text
-SpikeLabError
+SpikeLabSNNError
 ConfigurationError
 ShapeError
 EncodingError
@@ -942,7 +942,7 @@ SerializationError
 
 Exceptions should preserve original causes when wrapping lower-level errors.
 
----
+______________________________________________________________________
 
 ## 15. CLI and Configuration Specification
 
@@ -1002,7 +1002,7 @@ Human-readable output should include:
 - `4`: serialization/output failure;
 - unexpected internal failures may use `1` but should not be swallowed.
 
----
+______________________________________________________________________
 
 ## 16. Visualization and Output Artifacts
 
@@ -1029,7 +1029,7 @@ artifacts/<run-name>/
 - Timestamps may be included, but they must not affect deterministic numerical outputs.
 - Config files should be copied into the artifact directory when permitted.
 
----
+______________________________________________________________________
 
 ## 17. Repository Structure
 
@@ -1049,7 +1049,8 @@ spikelab-snn/
 │   ├── pull_request_template.md
 │   └── ISSUE_TEMPLATE/
 ├── docs/
-│   ├── PRD.md
+│   ├── project-management/
+│   │   └── PRD.md
 │   ├── architecture.md
 │   ├── math-spec.md
 │   ├── verification.md
@@ -1066,7 +1067,7 @@ spikelab-snn/
 ├── benchmarks/
 │   └── benchmark_dense_lif.py
 ├── src/
-│   └── spikelab/
+│   └── spikelab_snn/
 │       ├── __init__.py
 │       ├── cli.py
 │       ├── config.py
@@ -1094,7 +1095,7 @@ spikelab-snn/
 
 The structure may be simplified during scaffolding, but responsibilities must remain separated.
 
----
+______________________________________________________________________
 
 ## 18. Engineering Standards
 
@@ -1102,7 +1103,8 @@ The structure may be simplified during scaffolding, but responsibilities must re
 
 Recommended tools:
 
-- Ruff for linting and formatting;
+- Ruff for Python linting and formatting;
+- mdformat with GitHub Flavored Markdown support for Markdown formatting;
 - mypy for static type checking;
 - pytest and pytest-cov for tests and coverage;
 - build for distribution verification;
@@ -1115,11 +1117,12 @@ The final repository must document and support commands equivalent to:
 ```bash
 python -m pip install -e ".[dev,viz]"
 ruff format --check .
+mdformat --check .
 ruff check .
-mypy src/spikelab
-pytest -m "not reference" --cov=spikelab --cov-fail-under=90
+mypy src/spikelab_snn
+pytest -m "not reference" --cov=spikelab_snn --cov-fail-under=90
 python -m build
-spikelab demo handwritten
+spikelab-snn demo handwritten
 ```
 
 A single convenience command such as `make ci`, `just ci`, or `python scripts/ci.py` may be added, but it must call transparent underlying tools.
@@ -1146,7 +1149,7 @@ A single convenience command such as `make ci`, `just ci`, or `python scripts/ci
 - snnTorch or another reference framework may appear only in a `reference` extra.
 - No dependency may be added merely to avoid writing a small amount of straightforward project code.
 
----
+______________________________________________________________________
 
 ## 19. Testing Strategy
 
@@ -1219,7 +1222,7 @@ Minimum recommended matrix:
 
 The maintainer may expand the matrix after MVP but must not spend the first four weekends debugging unsupported combinations.
 
----
+______________________________________________________________________
 
 ## 20. Documentation Requirements
 
@@ -1291,7 +1294,7 @@ Must remain concise and include:
 
 Detailed task instructions belong in `docs/plans/`, not in an oversized `AGENTS.md`.
 
----
+______________________________________________________________________
 
 ## 21. Agentic Engineering Workflow
 
@@ -1300,11 +1303,11 @@ Detailed task instructions belong in `docs/plans/`, not in an oversized `AGENTS.
 When instructions conflict, agents must use this precedence:
 
 1. explicit current task requirements;
-2. `docs/math-spec.md` for numerical behavior;
-3. this PRD for product scope and acceptance criteria;
-4. `docs/architecture.md` for code organization;
-5. root `AGENTS.md` for workflow and conventions;
-6. existing implementation where it does not conflict with the above.
+1. `docs/math-spec.md` for numerical behavior;
+1. this PRD for product scope and acceptance criteria;
+1. `docs/architecture.md` for code organization;
+1. root `AGENTS.md` for workflow and conventions;
+1. existing implementation where it does not conflict with the above.
 
 An agent must stop and report a conflict rather than silently choosing a new mathematical convention.
 
@@ -1324,15 +1327,15 @@ A task is ready when:
 For each task, the agent must:
 
 1. read `AGENTS.md`, the PRD section, and relevant math/architecture sections;
-2. inspect existing code and tests;
-3. write or update a short plan in `docs/plans/<task-id>.md` for work larger than one file;
-4. implement the smallest complete change;
-5. add or update tests;
-6. update documentation when public behavior changes;
-7. run focused tests;
-8. run the full required quality gate;
-9. inspect the diff for accidental scope expansion;
-10. report changed files, commands run, results, assumptions, and remaining risks.
+1. inspect existing code and tests;
+1. write or update a short plan in `docs/plans/<task-id>.md` for work larger than one file;
+1. implement the smallest complete change;
+1. add or update tests;
+1. update documentation when public behavior changes;
+1. run focused tests;
+1. run the full required quality gate;
+1. inspect the diff for accidental scope expansion;
+1. report changed files, commands run, results, assumptions, and remaining risks.
 
 ### 21.4 Prohibited agent behavior
 
@@ -1360,7 +1363,7 @@ Each pull request should:
 - identify any deviation from the PRD;
 - leave CI green.
 
----
+______________________________________________________________________
 
 ## 22. Implementation Plan
 
@@ -1379,7 +1382,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - base CI;
 - license, README skeleton, PRD, and AGENTS skeleton.
 
-**Dependencies:** none  
+**Dependencies:** none\
 **Acceptance:** FR-001 and initial engineering commands pass.
 
 #### SPL-002 — Math and architecture specifications
@@ -1391,7 +1394,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - ADR-0001 documenting core decisions;
 - array shape and dtype conventions.
 
-**Dependencies:** SPL-001  
+**Dependencies:** SPL-001\
 **Acceptance:** no mathematical behavior remains implicit.
 
 #### SPL-010 — Core types, validation, and exceptions
@@ -1403,7 +1406,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - finite/shape/timestep validation;
 - immutable configuration objects.
 
-**Dependencies:** SPL-002  
+**Dependencies:** SPL-002\
 **Acceptance:** FR-002.
 
 #### SPL-011 — Rate encoder
@@ -1415,7 +1418,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - strict/clip modes;
 - unit tests and example.
 
-**Dependencies:** SPL-010  
+**Dependencies:** SPL-010\
 **Acceptance:** FR-010.
 
 #### SPL-012 — Latency encoders
@@ -1427,7 +1430,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - policy enums;
 - boundary tests.
 
-**Dependencies:** SPL-010  
+**Dependencies:** SPL-010\
 **Acceptance:** FR-011 and FR-012.
 
 **Weekend 1 exit gate:**
@@ -1447,7 +1450,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - vectorized current calculation;
 - positive/negative/zero weight tests.
 
-**Dependencies:** SPL-010  
+**Dependencies:** SPL-010\
 **Acceptance:** FR-021.
 
 #### SPL-021 — LIF layer
@@ -1461,7 +1464,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - initial state handling;
 - isolated timestep tests.
 
-**Dependencies:** SPL-020  
+**Dependencies:** SPL-020\
 **Acceptance:** FR-020.
 
 #### SPL-022 — Simulation engine and result object
@@ -1473,7 +1476,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - immutable result;
 - no-input-mutation tests.
 
-**Dependencies:** SPL-021  
+**Dependencies:** SPL-021\
 **Acceptance:** FR-022.
 
 #### SPL-023 — Golden handwritten example
@@ -1485,7 +1488,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - timestep-level golden test;
 - explanation of corrected weight orientation and update order.
 
-**Dependencies:** SPL-012, SPL-022  
+**Dependencies:** SPL-012, SPL-022\
 **Acceptance:** Section 11 and FR-061 numerical requirements.
 
 **Weekend 2 exit gate:**
@@ -1505,7 +1508,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - tie metadata;
 - parameter/hyperparameter/state summary.
 
-**Dependencies:** SPL-022  
+**Dependencies:** SPL-022\
 **Acceptance:** FR-030, FR-031, FR-040.
 
 #### SPL-031 — TOML configuration
@@ -1516,7 +1519,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - enums and validation;
 - useful config errors.
 
-**Dependencies:** SPL-012, SPL-022  
+**Dependencies:** SPL-012, SPL-022\
 **Acceptance:** FR-050.
 
 #### SPL-032 — Serialization
@@ -1529,7 +1532,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - overwrite policy;
 - round-trip tests.
 
-**Dependencies:** SPL-022, SPL-030  
+**Dependencies:** SPL-022, SPL-030\
 **Acceptance:** FR-051.
 
 #### SPL-033 — CLI
@@ -1541,7 +1544,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - exit-code behavior;
 - integration tests.
 
-**Dependencies:** SPL-031, SPL-032  
+**Dependencies:** SPL-031, SPL-032\
 **Acceptance:** FR-060 and FR-061.
 
 #### SPL-034 — Visualization
@@ -1553,7 +1556,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - threshold display;
 - headless tests.
 
-**Dependencies:** SPL-022  
+**Dependencies:** SPL-022\
 **Acceptance:** FR-070 and FR-071.
 
 **Weekend 3 exit gate:**
@@ -1573,7 +1576,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - benchmark script;
 - recorded non-gating results.
 
-**Dependencies:** SPL-033, SPL-034  
+**Dependencies:** SPL-033, SPL-034\
 **Acceptance:** FR-080 and NFR-005.
 
 #### SPL-041 — Documentation completion
@@ -1587,7 +1590,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - architecture diagram;
 - public API examples.
 
-**Dependencies:** all core features  
+**Dependencies:** all core features\
 **Acceptance:** Section 20.
 
 #### SPL-042 — Agent and contributor workflow
@@ -1600,7 +1603,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - issue templates;
 - definition-of-done checklist.
 
-**Dependencies:** SPL-041  
+**Dependencies:** SPL-041\
 **Acceptance:** Section 21.
 
 #### SPL-043 — Quality and release gate
@@ -1614,7 +1617,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - tagged `v0.1.0` candidate;
 - final repository-name/package-name collision check.
 
-**Dependencies:** all tasks  
+**Dependencies:** all tasks\
 **Acceptance:** Section 24 release criteria.
 
 #### SPL-044 — Optional reference comparison
@@ -1625,37 +1628,37 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 - optional dependency group;
 - documentation of differences.
 
-**Dependencies:** SPL-043  
-**Priority:** stretch; may be deferred without blocking MVP.  
+**Dependencies:** SPL-043\
+**Priority:** stretch; may be deferred without blocking MVP.\
 **Acceptance:** FR-090.
 
----
+______________________________________________________________________
 
 ## 23. Requirements Traceability Matrix
 
-| Requirement | Primary task | Required verification |
-|---|---|---|
-| FR-001 | SPL-001 | Fresh-environment install test |
-| FR-002 | SPL-010 | Validation unit tests |
-| FR-010 | SPL-011 | Seeded encoder tests |
-| FR-011 | SPL-012 | Boundary and monotonicity tests |
-| FR-012 | SPL-012 | `[2,3]` reference test |
-| FR-020 | SPL-021 | Timestep/reset tests |
-| FR-021 | SPL-020 | Matrix orientation tests |
-| FR-022 | SPL-022 | Simulation integration tests |
-| FR-030 | SPL-030 | Count/tie tests |
-| FR-031 | SPL-030 | Latency/no-spike tests |
-| FR-040 | SPL-030 | Category-count tests |
-| FR-050 | SPL-031 | Valid/invalid TOML tests |
-| FR-051 | SPL-032 | Serialization round trip |
-| FR-060 | SPL-033 | CLI integration tests |
-| FR-061 | SPL-023/SPL-033 | Golden CLI test |
-| FR-070 | SPL-034 | Headless raster render test |
-| FR-071 | SPL-034 | Headless membrane render test |
-| FR-080 | SPL-040 | CI executes examples |
-| FR-090 | SPL-044 | Marked reference tests |
+| Requirement | Primary task    | Required verification           |
+| ----------- | --------------- | ------------------------------- |
+| FR-001      | SPL-001         | Fresh-environment install test  |
+| FR-002      | SPL-010         | Validation unit tests           |
+| FR-010      | SPL-011         | Seeded encoder tests            |
+| FR-011      | SPL-012         | Boundary and monotonicity tests |
+| FR-012      | SPL-012         | `[2,3]` reference test          |
+| FR-020      | SPL-021         | Timestep/reset tests            |
+| FR-021      | SPL-020         | Matrix orientation tests        |
+| FR-022      | SPL-022         | Simulation integration tests    |
+| FR-030      | SPL-030         | Count/tie tests                 |
+| FR-031      | SPL-030         | Latency/no-spike tests          |
+| FR-040      | SPL-030         | Category-count tests            |
+| FR-050      | SPL-031         | Valid/invalid TOML tests        |
+| FR-051      | SPL-032         | Serialization round trip        |
+| FR-060      | SPL-033         | CLI integration tests           |
+| FR-061      | SPL-023/SPL-033 | Golden CLI test                 |
+| FR-070      | SPL-034         | Headless raster render test     |
+| FR-071      | SPL-034         | Headless membrane render test   |
+| FR-080      | SPL-040         | CI executes examples            |
+| FR-090      | SPL-044         | Marked reference tests          |
 
----
+______________________________________________________________________
 
 ## 24. MVP Release Criteria
 
@@ -1680,7 +1683,7 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 
 Optional reference-framework tests do not block release.
 
----
+______________________________________________________________________
 
 ## 25. Success Metrics
 
@@ -1711,24 +1714,24 @@ A user can use the repository to explain:
 
 No download count, star count, or benchmark ranking is required for project success.
 
----
+______________________________________________________________________
 
 ## 26. Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Ambiguous LIF update ordering | Incorrect or irreproducible traces | Normative equation, explicit pre/post-reset traces, golden tests. |
-| Weight-orientation confusion | Incorrect outputs | Standardize `(outputs, inputs)` and test non-symmetric matrices. |
-| Random tests become flaky | Unreliable CI | Local seeded generator and deterministic expected arrays. |
-| Scope expands into training | Four-weekend deadline missed | Training is a documented non-goal; defer to later release. |
-| Project resembles tutorials | Weak portfolio signal | From-scratch core, corrected handwritten example, trace-level tests, architecture and limitations. |
-| Overengineering abstractions | Slower delivery | One neuron model, one layer type, no plugin system. |
-| Misleading energy claims | Credibility loss | Report spike counts only as activity metrics, not measured energy. |
-| Name collision | Confusion or packaging failure | Publish under distinct repository/distribution name. |
-| Optional reference library differs by convention | False failures | Align exact conventions and document differences. |
-| Notebook/source drift | Incorrect demos | Keep source of truth in package and executable scripts; notebooks optional. |
+| Risk                                             | Impact                             | Mitigation                                                                                         |
+| ------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Ambiguous LIF update ordering                    | Incorrect or irreproducible traces | Normative equation, explicit pre/post-reset traces, golden tests.                                  |
+| Weight-orientation confusion                     | Incorrect outputs                  | Standardize `(outputs, inputs)` and test non-symmetric matrices.                                   |
+| Random tests become flaky                        | Unreliable CI                      | Local seeded generator and deterministic expected arrays.                                          |
+| Scope expands into training                      | Four-weekend deadline missed       | Training is a documented non-goal; defer to later release.                                         |
+| Project resembles tutorials                      | Weak portfolio signal              | From-scratch core, corrected handwritten example, trace-level tests, architecture and limitations. |
+| Overengineering abstractions                     | Slower delivery                    | One neuron model, one layer type, no plugin system.                                                |
+| Misleading energy claims                         | Credibility loss                   | Report spike counts only as activity metrics, not measured energy.                                 |
+| Name collision                                   | Confusion or packaging failure     | Publish under distinct repository/distribution name.                                               |
+| Optional reference library differs by convention | False failures                     | Align exact conventions and document differences.                                                  |
+| Notebook/source drift                            | Incorrect demos                    | Keep source of truth in package and executable scripts; notebooks optional.                        |
 
----
+______________________________________________________________________
 
 ## 27. Future Roadmap
 
@@ -1757,7 +1760,7 @@ Potential post-MVP releases, in approximate order:
 
 Future work must remain separate from `v0.1.0` acceptance.
 
----
+______________________________________________________________________
 
 ## 28. Final Definition of Done
 
@@ -1776,7 +1779,7 @@ A task is done only when:
 
 The project is done when all mandatory tasks and release criteria are complete, not merely when the demonstration appears to work.
 
----
+______________________________________________________________________
 
 ## 29. External Reference Set
 
