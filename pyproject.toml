@@ -31,6 +31,10 @@ dev = [
   "ruff>=0.6",
 ]
 viz = ["matplotlib>=3.8"]
+reference = [
+  "snntorch>=1.0,<2",
+  "torch>=2.2,<3",
+]
 
 [project.scripts]
 spikelab-snn = "spikelab_snn.cli:main"
