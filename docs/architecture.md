@@ -1,7 +1,7 @@
 # SpikeLab SNN Architecture
 
 **Status:** Authoritative for `v0.1.0` organization\
-**Related:** `docs/math-spec.md`, `docs/project-management/PRD.md`, `docs/adr/0001-core-design.md`
+**Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD.md`, `docs/adr/0001-core-design.md`
 
 ## Architectural goals
 
@@ -14,22 +14,26 @@
 ## System context
 
 ```text
-TOML / Python API / encoded spikes
-                |
-                v
-       validated configuration
-                |
-                v
-encoder -> dense projection -> LIF update -> immutable SimulationResult
-                                                   |
-                              +--------------------+-------------------+
-                              |                    |                   |
-                           decoders            serializers        visualizations
-                              |                    |                   |
-                         summaries          JSON + NPZ          Matplotlib figures
+TOML file -> validated configuration -> configured encoder --+
+                                                              |
+Python API -> constructed encoder and network ----------------+-> encoded spikes
+                                                              |
+caller-supplied encoded spikes -------------------------------+
+                                                              |
+                                                              v
+                                              dense projection -> LIF update
+                                                                    |
+                                                                    v
+                                                     immutable SimulationResult
+                                                                    |
+                                         +--------------------------+-----------------------+
+                                         |                          |                       |
+                                      decoders                  serializers            visualizations
+                                         |                          |                       |
+                                     summaries                  JSON + NPZ          Matplotlib figures
 ```
 
-The Python API and CLI call the same application functions. The CLI contains argument handling and presentation only; it does not own numerical behavior.
+The Python API and CLI call the same numerical and persistence functions. TOML configuration selects an encoder and network, Python callers may construct those objects directly, and callers with an existing time-major boolean spike train may pass it straight to `simulate`. The CLI contains argument handling and presentation only; it does not own numerical behavior.
 
 ## Package map
 
@@ -116,6 +120,16 @@ Serialization converts a result into:
 - optional CSV convenience exports.
 
 Loading uses JSON and NumPy's non-pickle array format. Pickle is prohibited. Existing files require explicit overwrite permission.
+
+The on-disk contract is:
+
+| Artifact       | Role                          | Required content                                                                                                                                    |
+| -------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `summary.json` | Human-readable metadata       | Schema version, package version, configuration, seed, trace shapes, spike counts, and first-spike times. It does not duplicate numerical traces.    |
+| `traces.npz`   | Authoritative lossless traces | `input_spikes`, `synaptic_current`, `membrane_pre_reset`, `output_spikes`, and `membrane_post_reset` arrays with the dtypes and orientations above. |
+| `*.csv`        | Optional convenience export   | Selected two-dimensional traces rendered as comma-separated values. CSV is not used by `load_result`.                                               |
+
+`load_result` requires matching `summary.json` and `traces.npz` files, rejects missing or unknown trace arrays, checks metadata against the arrays, and loads NPZ with `allow_pickle=False`.
 
 ### Visualization
 
