@@ -194,6 +194,27 @@ Add `--json` to any leaf command for machine-readable output. The handwritten de
 
 Handled usage and configuration errors exit with status 2, simulation or validation errors with status 3, and serialization errors with status 4.
 
+## Executable examples and benchmark
+
+Run all four examples from the repository root after installing the package:
+
+```bash
+python -m spikelab_snn simulate --config examples/handwritten.toml
+python examples/rate_encoding.py
+python examples/reset_comparison.py
+python examples/inhibitory_weight.py
+```
+
+The examples cover the corrected reciprocal-latency simulation, seeded rate encoding of `[0.4, 0.6]`, hard versus soft reset, and a negative inhibitory weight. CI executes each command.
+
+Run the non-gating representative benchmark separately:
+
+```bash
+python benchmarks/benchmark_dense_lif.py
+```
+
+Its default workload uses 100 inputs, 100 outputs, 1,000 timesteps, five repeats, and a local seed. The JSON output includes dimensions, timing measurements, an output checksum, and environment versions. [`benchmarks/results.md`](benchmarks/results.md) records an observed run; it is context rather than a performance threshold.
+
 ## Handwritten example
 
 [`examples/handwritten.toml`](examples/handwritten.toml) records the corrected two-input, two-neuron reference configuration. Reciprocal latency encoding maps values `[2, 3]` with `scale = 6` onto the time-major input spikes
