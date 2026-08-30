@@ -101,6 +101,31 @@ print(config.network.weights)
 
 `load_config` accepts the `simulation`, `input`, `encoder`, `network`, and `output` tables shown in [`examples/handwritten.toml`](examples/handwritten.toml). Encoder types are `rate`, `linear_latency`, and `reciprocal_latency`; each accepts only its own settings. Missing fields, unknown fields, invalid enum values, invalid arrays, malformed TOML, and file errors raise `ConfigurationError` with the configuration path and relevant field context. Loaded input and network arrays are owned, read-only `float64` values.
 
+Serialize a completed result as human-readable metadata and lossless traces:
+
+```python
+from spikelab_snn.encoding import ReciprocalLatencyEncoder
+from spikelab_snn.serialization import load_result, save_result
+
+encoder = ReciprocalLatencyEncoder(
+    scale=config.encoder.scale,
+    non_positive_policy=config.encoder.non_positive,
+    out_of_range_policy=config.encoder.out_of_range,
+)
+configured_result = simulate(
+    encoder.encode(config.input.values, config.simulation.timesteps),
+    config.network,
+)
+paths = save_result(
+    configured_result,
+    config.output.directory,
+    configuration=config.as_dict(),
+)
+restored_result = load_result(config.output.directory)
+```
+
+`save_result` writes `summary.json` and authoritative `traces.npz`; `save_csv=True` additionally writes convenience CSV files for input spikes, output spikes, and pre/post-reset membrane traces. The JSON contains the reproducible configuration, seed, every trace shape, spike counts, first-spike times, and package version without duplicating trace arrays. Existing targets raise `SerializationError` unless `force=True`. `load_result` requires matching JSON and NPZ artifacts, validates their metadata, shapes, dtypes, and finite numerical values, and always loads NumPy data with `allow_pickle=False`.
+
 Advance one timestep by passing the network's normalized LIF parameters and the previous post-reset membrane:
 
 ```python
