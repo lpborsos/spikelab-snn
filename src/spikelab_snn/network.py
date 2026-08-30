@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast
+
+import numpy as np
 
 from spikelab_snn.exceptions import ConfigurationError, ShapeError
-from spikelab_snn.types import NDArrayFloat, ResetMode
-from spikelab_snn.validation import as_float_array, normalize_float_vector
+from spikelab_snn.types import ArrayLike, NDArrayFloat, ResetMode
+from spikelab_snn.validation import (
+    as_float_array,
+    as_spike_array,
+    normalize_float_vector,
+    validate_shape,
+    validate_timesteps,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +77,17 @@ class DenseLIFNetwork:
         object.__setattr__(self, "beta", beta)
         object.__setattr__(self, "reset_mode", reset_mode)
         object.__setattr__(self, "initial_membrane", initial_membrane)
+
+    def project(self, input_spikes: ArrayLike) -> NDArrayFloat:
+        """Return ``W @ X[t]`` for every row of a time-major spike train.
+
+        ``input_spikes`` must be a non-empty two-dimensional boolean array whose
+        feature dimension matches the input dimension of ``weights``.
+        """
+        spikes = as_spike_array(input_spikes, name="input_spikes")
+        validate_timesteps(spikes.shape[0], name="input_spikes timesteps")
+        validate_shape(spikes, (None, self.weights.shape[1]), name="input_spikes")
+        return cast(NDArrayFloat, np.matmul(spikes, self.weights.T))
 
 
 __all__ = ["DenseLIFNetwork"]
