@@ -126,6 +126,31 @@ restored_result = load_result(config.output.directory)
 
 `save_result` writes `summary.json` and authoritative `traces.npz`; `save_csv=True` additionally writes convenience CSV files for input spikes, output spikes, and pre/post-reset membrane traces. The JSON contains the reproducible configuration, seed, every trace shape, spike counts, first-spike times, and package version without duplicating trace arrays. Existing targets raise `SerializationError` unless `force=True`. `load_result` requires matching JSON and NPZ artifacts, validates their metadata, shapes, dtypes, and finite numerical values, and always loads NumPy data with `allow_pickle=False`.
 
+Render headless-safe raster and membrane plots with the optional visualization extra:
+
+```python
+from spikelab_snn.visualization import plot_membrane_traces, plot_spike_raster
+
+plot_spike_raster(
+    configured_result,
+    trace="input",
+    output_path="artifacts/handwritten/raster_input.png",
+)
+plot_spike_raster(
+    configured_result,
+    trace="output",
+    output_path="artifacts/handwritten/raster_output.png",
+)
+plot_membrane_traces(
+    configured_result,
+    config.network.threshold,
+    trace="both",
+    output_path="artifacts/handwritten/membrane.png",
+)
+```
+
+Raster plots use timestep on the horizontal axis and input channel or output neuron on the vertical axis. `plot_membrane_traces` accepts a scalar or one threshold per output neuron and can plot `"pre_reset"`, `"post_reset"`, or `"both"` with explicit trace labels. Both functions return a Matplotlib `Figure`, optionally create parent directories and save PNG output, and leave simulation traces and thresholds unchanged. Importing `spikelab_snn` does not import Matplotlib; install `spikelab-snn[viz]` before importing `spikelab_snn.visualization`.
+
 Advance one timestep by passing the network's normalized LIF parameters and the previous post-reset membrane:
 
 ```python
