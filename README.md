@@ -2,7 +2,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Pre-alpha. Core types, validated immutable network configuration, and Bernoulli rate encoding are available; simulation is not yet implemented.
+> **Status:** Pre-alpha. Core types, validated immutable network configuration, and rate and latency encoding are available; simulation is not yet implemented.
 
 ## Scope
 
@@ -33,6 +33,21 @@ print(spikes.shape)  # (10, 2)
 ```
 
 Inputs are normalized to `[0, 1]` by default. Supply `max_expected_value` for scaled inputs. Out-of-range probabilities raise `EncodingError` unless clipping is explicitly enabled with `clip=True`.
+
+Latency encoders deterministically emit at most one spike per input channel. The linear encoder accepts normalized values; the reciprocal encoder implements the explicit `ceil(scale / value) - 1` timing formula:
+
+```python
+from spikelab_snn.encoding import LinearLatencyEncoder, ReciprocalLatencyEncoder
+
+linear_spikes = LinearLatencyEncoder(zero_policy="last").encode([0.0, 0.5, 1.0], timesteps=5)
+reciprocal_spikes = ReciprocalLatencyEncoder(
+    scale=6,
+    non_positive_policy="no_spike",
+    out_of_range_policy="error",
+).encode([2.0, 3.0], timesteps=6)
+```
+
+Linear inputs outside `[0, 1]` always raise `EncodingError`. Reciprocal non-positive and late-spike behavior is explicit through `NonPositivePolicy` and `OutOfRangePolicy`; no clipping occurs unless `out_of_range_policy="clip"` is selected. `ZeroPolicy` controls whether linear zero inputs emit no spike or spike at the final timestep.
 
 Core validation and immutable dense LIF network configuration are also available:
 
