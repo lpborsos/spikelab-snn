@@ -50,6 +50,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
+patch = ["subprocess"]
 source = ["spikelab_snn"]
 
 [tool.coverage.report]

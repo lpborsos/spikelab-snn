@@ -153,6 +153,22 @@ python -c "import spikelab_snn; print(spikelab_snn.__version__)"
 spikelab-snn --help
 ````
 
+## Command line
+
+The installed `spikelab-snn` command and `python -m spikelab_snn` expose the same interface:
+
+```bash
+spikelab-snn demo handwritten
+spikelab-snn encode rate --values 0.1 0.8 --timesteps 6 --seed 7
+spikelab-snn encode latency --method reciprocal --scale 6 --values 2 3 --timesteps 6
+spikelab-snn simulate --config examples/handwritten.toml
+spikelab-snn inspect --result artifacts/handwritten
+```
+
+Add `--json` to any leaf command for machine-readable output. The handwritten demo runs without files or network access. `--output <directory>` saves its JSON and NPZ artifacts; select formats explicitly with `--save-json`, `--save-npz`, or `--save-csv`. Configured simulations use their `[output]` directory and accept `--csv` for additional trace CSV files. Existing artifacts require `--force`.
+
+Handled usage and configuration errors exit with status 2, simulation or validation errors with status 3, and serialization errors with status 4.
+
 ## Handwritten example
 
 [`examples/handwritten.toml`](examples/handwritten.toml) records the corrected two-input, two-neuron reference configuration. Reciprocal latency encoding maps values `[2, 3]` with `scale = 6` onto the time-major input spikes
