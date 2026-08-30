@@ -42,6 +42,21 @@ def _records(stdout: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in stdout.splitlines()]
 
 
+def _run_directories(requested: Path) -> list[Path]:
+    suffix = f"-{requested.name}"
+    return sorted(
+        path
+        for path in requested.parent.iterdir()
+        if path.is_dir() and path.name.endswith(suffix) and path.name[: -len(suffix)].isdigit()
+    )
+
+
+def _only_run_directory(requested: Path) -> Path:
+    directories = _run_directories(requested)
+    assert len(directories) == 1
+    return directories[0]
+
+
 def _write_config(
     tmp_path: Path,
     *,
@@ -383,16 +398,17 @@ def test_conditional_artifacts_use_staged_layout_and_complete_manifest(
     completed = _run_cli(arguments, cwd=tmp_path)
 
     assert completed.returncode == 0
+    run_directory = _only_run_directory(output)
     records = _records(completed.stdout)
     for index, record in enumerate(records[:-1]):
-        sample = output / "samples" / f"{index:06d}"
+        sample = run_directory / "samples" / f"{index:06d}"
         assert {path.name for path in sample.iterdir()} == expected_files
-        assert not (output / "samples" / f".{index:06d}.tmp").exists()
+        assert not (run_directory / "samples" / f".{index:06d}.tmp").exists()
         assert record["artifact_paths"] == [
             (Path("samples") / f"{index:06d}" / name).as_posix()
             for name in sorted(expected_files, key=_artifact_order)
         ]
-    manifest = _records((output / "manifest.jsonl").read_text(encoding="utf-8"))
+    manifest = _records((run_directory / "manifest.jsonl").read_text(encoding="utf-8"))
     expected_header = {
         "record_type": "manifest",
         "format": "spikelab-snn-sequential-dataset",
@@ -402,17 +418,19 @@ def test_conditional_artifacts_use_staged_layout_and_complete_manifest(
         "seed": None,
     }
     assert {name: manifest[0][name] for name in expected_header} == expected_header
+    assert manifest[0]["artifact_directory"] == str(run_directory)
     assert manifest[-1]["record_type"] == "summary"
     assert manifest[-1]["status"] == "complete"
     assert manifest[-1] == records[-1]
+    assert records[-1]["artifact_directory"] == str(run_directory)
     assert [entry["sample_index"] for entry in manifest[1:-1]] == [0, 1]
     assert manifest[1:-1] == records[:-1]
     if save_json:
         first_config = json.loads(
-            (output / "samples" / "000000" / "summary.json").read_text(encoding="utf-8")
+            (run_directory / "samples" / "000000" / "summary.json").read_text(encoding="utf-8")
         )["configuration"]
         second_config = json.loads(
-            (output / "samples" / "000001" / "summary.json").read_text(encoding="utf-8")
+            (run_directory / "samples" / "000001" / "summary.json").read_text(encoding="utf-8")
         )["configuration"]
         assert first_config["input"]["values"] == [2.0, 3.0]
         assert second_config["input"]["values"] == [4.0, 5.0]
@@ -443,7 +461,7 @@ def test_save_plots_alone_creates_no_dataset_root(tmp_path: Path) -> None:
     assert _records(completed.stdout)[0]["artifact_paths"] == []
 
 
-def test_force_replaces_only_a_recognized_dataset_root(tmp_path: Path) -> None:
+def test_consecutive_runs_allocate_distinct_epoch_named_directories(tmp_path: Path) -> None:
     output = tmp_path / "dataset"
     config = _write_config(tmp_path, output=output, save_json=True)
     command = [
@@ -456,18 +474,22 @@ def test_force_replaces_only_a_recognized_dataset_root(tmp_path: Path) -> None:
     ]
 
     first = _run_cli(command, cwd=tmp_path)
-    collision = _run_cli(command, cwd=tmp_path)
-    replaced = _run_cli([*command, "--force"], cwd=tmp_path)
-    (output / "unrelated.txt").write_text("keep", encoding="utf-8")
-    refused = _run_cli([*command, "--force"], cwd=tmp_path)
+    second = _run_cli(command, cwd=tmp_path)
 
     assert first.returncode == 0
-    assert collision.returncode == 4
-    assert "refusing to replace existing dataset root" in collision.stderr
-    assert replaced.returncode == 0
-    assert refused.returncode == 4
-    assert "unknown entries" in refused.stderr
-    assert (output / "unrelated.txt").read_text(encoding="utf-8") == "keep"
+    assert second.returncode == 0
+    assert first.stderr == ""
+    assert second.stderr == ""
+    run_directories = _run_directories(output)
+    assert len(run_directories) == 2
+    reported = {
+        _records(first.stdout)[-1]["artifact_directory"],
+        _records(second.stdout)[-1]["artifact_directory"],
+    }
+    assert reported == {str(path) for path in run_directories}
+    for run_directory in run_directories:
+        assert (run_directory / "manifest.jsonl").is_file()
+        assert (run_directory / "samples" / "000000" / "summary.json").is_file()
 
 
 def test_failed_streaming_artifact_run_leaves_incomplete_manifest(tmp_path: Path) -> None:
@@ -481,9 +503,10 @@ def test_failed_streaming_artifact_run_leaves_incomplete_manifest(tmp_path: Path
     )
 
     assert completed.returncode == 2
-    manifest = _records((output / "manifest.jsonl").read_text(encoding="utf-8"))
+    run_directory = _only_run_directory(output)
+    manifest = _records((run_directory / "manifest.jsonl").read_text(encoding="utf-8"))
     assert [entry["record_type"] for entry in manifest] == ["manifest", "sample"]
-    assert (output / "samples" / "000000" / "traces.npz").is_file()
+    assert (run_directory / "samples" / "000000" / "traces.npz").is_file()
 
 
 def test_rate_encoding_advances_one_local_random_stream(tmp_path: Path) -> None:
@@ -512,9 +535,10 @@ def test_rate_encoding_advances_one_local_random_stream(tmp_path: Path) -> None:
     )
 
     assert completed.returncode == 0
-    with np.load(output / "samples" / "000000" / "traces.npz") as first_archive:
+    run_directory = _only_run_directory(output)
+    with np.load(run_directory / "samples" / "000000" / "traces.npz") as first_archive:
         first = first_archive["input_spikes"]
-    with np.load(output / "samples" / "000001" / "traces.npz") as second_archive:
+    with np.load(run_directory / "samples" / "000001" / "traces.npz") as second_archive:
         second = second_archive["input_spikes"]
     shared = RateEncoder(rng=np.random.default_rng(17), max_expected_value=1.0)
     expected_first = shared.encode([0.5, 0.5], 8)
@@ -551,9 +575,10 @@ def test_each_sample_starts_from_configured_initial_membrane(tmp_path: Path) -> 
     )
 
     assert completed.returncode == 0
-    with np.load(output / "samples" / "000000" / "traces.npz") as first_archive:
+    run_directory = _only_run_directory(output)
+    with np.load(run_directory / "samples" / "000000" / "traces.npz") as first_archive:
         first_terminal = first_archive["membrane_post_reset"][-1]
-    with np.load(output / "samples" / "000001" / "traces.npz") as second_archive:
+    with np.load(run_directory / "samples" / "000001" / "traces.npz") as second_archive:
         second_pre_reset = second_archive["membrane_pre_reset"]
     np.testing.assert_allclose(first_terminal, [0.0, 0.4])
     np.testing.assert_allclose(second_pre_reset, [[0.4, 1.1], [0.4, 0.0]])

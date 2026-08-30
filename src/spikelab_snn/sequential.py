@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
-import shutil
 import time
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
@@ -22,23 +20,12 @@ from spikelab_snn.config import (
 from spikelab_snn.decoding import FirstSpikeDecoder, SpikeCountDecoder
 from spikelab_snn.encoding import LinearLatencyEncoder, RateEncoder, ReciprocalLatencyEncoder
 from spikelab_snn.exceptions import ConfigurationError, SerializationError
-from spikelab_snn.serialization import save_result
+from spikelab_snn.serialization import allocate_run_directory, save_result
 from spikelab_snn.simulation import simulate
 from spikelab_snn.types import ArrayLike, NDArrayFloat, SimulationResult, SpikeArray
 
 _MANIFEST_FORMAT = "spikelab-snn-sequential-dataset"
 _MANIFEST_SCHEMA_VERSION = 1
-_SAMPLE_DIRECTORY = re.compile(r"(?:\d{6}|\.\d{6}\.tmp)\Z")
-_SAMPLE_FILENAMES = frozenset(
-    {
-        "summary.json",
-        "traces.npz",
-        "input_spikes.csv",
-        "output_spikes.csv",
-        "membrane_pre_reset.csv",
-        "membrane_post_reset.csv",
-    }
-)
 
 
 class _Encoder(Protocol):
@@ -100,7 +87,6 @@ def run_sequential_dataset(
     *,
     configuration_source: Path,
     save_csv: bool,
-    force: bool,
     emit_sample: SampleEmitter,
 ) -> dict[str, object]:
     """Simulate and report each vector in source order, then return aggregate fields."""
@@ -111,7 +97,6 @@ def run_sequential_dataset(
             config,
             configuration_source=configuration_source,
             save_csv=save_csv,
-            force=force,
         )
         if artifacts_enabled
         else None
@@ -148,6 +133,7 @@ def run_sequential_dataset(
             "simulation_seconds": simulation_seconds,
         }
         if artifact_run is not None:
+            summary["artifact_directory"] = str(artifact_run.directory)
             artifact_run.append(summary)
         return summary
     finally:
@@ -164,23 +150,21 @@ class DatasetArtifactRun:
         *,
         configuration_source: Path,
         save_csv: bool,
-        force: bool,
     ) -> None:
         self._config = config
-        self._root = config.output.directory
+        self._root = allocate_run_directory(config.output.directory)
         self._configuration_source = configuration_source
         self._save_csv = save_csv
-        self._force = force
         self._manifest: TextIO | None = None
 
-    def prepare(self) -> None:
-        """Validate collision policy, create the root, and flush the manifest header."""
-        root = self._root
-        if root.exists() or root.is_symlink():
-            if not self._force:
-                raise SerializationError(f"refusing to replace existing dataset root: {root}")
-            _remove_recognized_dataset_root(root)
+    @property
+    def directory(self) -> Path:
+        """Return the allocated directory for this run."""
+        return self._root
 
+    def prepare(self) -> None:
+        """Create the staged layout and flush the manifest header."""
+        root = self._root
         header = {
             "record_type": "manifest",
             "format": _MANIFEST_FORMAT,
@@ -190,6 +174,7 @@ class DatasetArtifactRun:
             "encoder_type": self._config.encoder.type.value,
             "seed": _config_seed(self._config),
             "configuration_source": str(self._configuration_source),
+            "artifact_directory": str(root),
         }
         try:
             (root / "samples").mkdir(parents=True)
@@ -378,55 +363,6 @@ def _config_seed(config: SimulationConfig) -> int | None:
     if isinstance(config.encoder, RateEncoderConfig):
         return config.encoder.seed
     return None
-
-
-def _remove_recognized_dataset_root(root: Path) -> None:
-    if root.is_symlink() or not root.is_dir():
-        raise SerializationError(f"refusing to replace unrecognized dataset root: {root}")
-    manifest = root / "manifest.jsonl"
-    if manifest.is_symlink() or not manifest.is_file():
-        raise SerializationError(f"refusing to replace unrecognized dataset root: {root}")
-    try:
-        with manifest.open(encoding="utf-8") as manifest_file:
-            header = json.loads(manifest_file.readline())
-    except (OSError, json.JSONDecodeError) as error:
-        raise SerializationError(
-            f"refusing to replace malformed dataset root {root}: {error}"
-        ) from error
-    if (
-        not isinstance(header, dict)
-        or header.get("format") != _MANIFEST_FORMAT
-        or header.get("schema_version") != _MANIFEST_SCHEMA_VERSION
-    ):
-        raise SerializationError(f"refusing to replace unrecognized dataset root: {root}")
-
-    entries = {entry.name: entry for entry in root.iterdir()}
-    if not set(entries) <= {"manifest.jsonl", "samples"}:
-        raise SerializationError(f"refusing to replace dataset root with unknown entries: {root}")
-    samples = entries.get("samples")
-    if samples is not None:
-        if samples.is_symlink() or not samples.is_dir():
-            raise SerializationError(f"refusing to replace invalid samples path: {samples}")
-        for sample in samples.iterdir():
-            if (
-                sample.is_symlink()
-                or not sample.is_dir()
-                or not _SAMPLE_DIRECTORY.fullmatch(sample.name)
-            ):
-                raise SerializationError(f"refusing to replace unknown sample entry: {sample}")
-            for artifact in sample.iterdir():
-                if (
-                    artifact.name not in _SAMPLE_FILENAMES
-                    or artifact.is_symlink()
-                    or not artifact.is_file()
-                ):
-                    raise SerializationError(
-                        f"refusing to replace unknown sample artifact: {artifact}"
-                    )
-    try:
-        shutil.rmtree(root)
-    except OSError as error:
-        raise SerializationError(f"unable to replace dataset root {root}: {error}") from error
 
 
 __all__ = ["iter_dataset_inputs", "run_sequential_dataset"]

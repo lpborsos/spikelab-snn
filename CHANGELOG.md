@@ -14,6 +14,10 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 - Normative mathematics, architecture, public API, verification, glossary, limitations, contributor, and agent workflow documentation.
 - Linux and Windows CI for formatting, linting, type checking, non-reference tests with at least 90% line coverage, examples, dependency auditing, clean-wheel installation, and distribution builds.
 
+### Changed
+
+- Artifact-producing CLI runs now write to unique `<epoch-nanoseconds>-<run-name>` directories, preserving every prior run and allowing consecutive dataset runs without `--force`.
+
 ### Security
 
 - Core configuration uses `tomllib`; saved arrays use non-pickle NPZ loading; configuration cannot import arbitrary classes.

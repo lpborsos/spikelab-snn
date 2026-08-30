@@ -1,7 +1,7 @@
 # Sequential input implementation plan
 
 **Status:** Complete\
-**Requirements:** `tmp/sequential-input-contract.md`
+**Requirements:** `tmp/sequential-input-contract.md`, follow-up artifact isolation request
 
 ## Dependencies
 
@@ -15,9 +15,9 @@
 - Reuse one local rate-encoder generator across a dataset while isolating network state per sample.
 - Emit per-sample JSON Lines or concise human output followed by a completion summary.
 - Persist conditional per-sample artifacts through staging directories and a flushed dataset manifest.
-- Replace only recognized prior dataset roots when `--force` is supplied.
-- Preserve the existing single-input CLI and artifact path unchanged when no dataset source is selected.
-- Add focused CLI and component tests for parsing, execution, output, persistence, collisions, partial failures, and compatibility.
+- Allocate a unique `<epoch-nanoseconds>-<run-name>` sibling directory for every artifact-producing run.
+- Preserve overwrite protection inside each allocated run directory; prior runs remain immutable.
+- Report the allocated artifact directory and add focused CLI coverage for consecutive runs.
 - Provide a runnable `examples/sequential.toml` configuration and exercise it through the real CLI.
 
 ## Verification
