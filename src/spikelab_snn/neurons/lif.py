@@ -41,7 +41,7 @@ def lif_step(
         assert_never(reset_mode)
 
     return LIFStep(
-        membrane_pre_reset=cast(NDArrayFloat, membrane_pre_reset),
+        membrane_pre_reset=membrane_pre_reset,
         output_spikes=output_spikes,
         membrane_post_reset=cast(NDArrayFloat, membrane_post_reset),
     )

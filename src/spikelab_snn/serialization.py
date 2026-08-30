@@ -91,7 +91,14 @@ def save_result(
         if summary_path is not None:
             summary_path.write_text(summary_text, encoding="utf-8")
         if traces_path is not None:
-            np.savez(traces_path, **traces)
+            np.savez(
+                traces_path,
+                input_spikes=traces["input_spikes"],
+                synaptic_current=traces["synaptic_current"],
+                membrane_pre_reset=traces["membrane_pre_reset"],
+                output_spikes=traces["output_spikes"],
+                membrane_post_reset=traces["membrane_post_reset"],
+            )
         for path in csv_paths:
             name = path.stem
             values = traces[name]

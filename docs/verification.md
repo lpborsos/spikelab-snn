@@ -118,4 +118,16 @@ pytest -m "not reference" --cov=spikelab_snn --cov-fail-under=90
 python -m build
 ```
 
-CI runs this gate on Python 3.11 and 3.12 on Linux, and Python 3.12 on Windows. It also executes every checked-in example.
+## Release gate
+
+CI runs the required gate on Python 3.11 and 3.12 on Linux and Python 3.12 on Windows. It also executes every checked-in example, audits installed dependencies, builds both source and wheel distributions, installs the wheel into a clean environment, and exercises the installed quick start and handwritten demo. A `v*` candidate tag must match the version in `pyproject.toml`; successful candidate distributions are retained as CI verification artifacts. The workflow has no publication step, and `v0.1.0` will not be uploaded to PyPI.
+
+### Name collision check
+
+Checked on 2026-08-30:
+
+- the configured Git remote reserves the intended `lpborsos/spikelab-snn` repository namespace;
+- the PyPI JSON endpoint for the normalized distribution name `spikelab-snn` returned HTTP 404, indicating that no distribution currently occupies the name;
+- a public web search found historical projects named SPIKELAB, including the known UCSC neuroscience project, but no indexed project using the exact “SpikeLab SNN” product name or `spikelab-snn` repository/distribution name.
+
+The distinct product name “SpikeLab SNN” remains necessary because “SpikeLab” alone is already in use. The PyPI check satisfies the PRD's final distribution-name collision criterion; it does not indicate publication intent. No PyPI upload is planned. If that policy changes in a later release, name availability must be checked again before publication.
