@@ -58,6 +58,32 @@ def test_handwritten_config_executes_complete_reference_example(tmp_path: Path) 
     assert report["spike_counts"] == [2, 1]
 
 
+def test_sequential_config_executes_inline_dataset_example(tmp_path: Path) -> None:
+    completed = _run_python(
+        "-m",
+        "spikelab_snn",
+        "simulate",
+        "--config",
+        str(_REPOSITORY_ROOT / "examples" / "sequential.toml"),
+        "--inputs-json",
+        "[[2, 3], [4, 5], [6, 7]]",
+        "--json",
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    records = [json.loads(line) for line in completed.stdout.splitlines()]
+    assert [record["sample_index"] for record in records[:-1]] == [0, 1, 2]
+    assert records[-1]["record_type"] == "summary"
+    assert records[-1]["samples_processed"] == 3
+    output = tmp_path / "artifacts" / "sequential"
+    assert (output / "manifest.jsonl").is_file()
+    for sample_index in range(3):
+        sample = output / "samples" / f"{sample_index:06d}"
+        assert {path.name for path in sample.iterdir()} == {"summary.json", "traces.npz"}
+
+
 def test_seeded_rate_encoding_example_is_reproducible(tmp_path: Path) -> None:
     script = str(_REPOSITORY_ROOT / "examples" / "rate_encoding.py")
     first = _run_python(script, cwd=tmp_path)

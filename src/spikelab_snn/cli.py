@@ -34,6 +34,7 @@ from spikelab_snn.exceptions import (
     SpikeLabSNNError,
 )
 from spikelab_snn.network import DenseLIFNetwork
+from spikelab_snn.sequential import iter_dataset_inputs, run_sequential_dataset
 from spikelab_snn.serialization import ArtifactPaths, load_result, save_result
 from spikelab_snn.simulation import simulate
 from spikelab_snn.types import ResetMode, SimulationResult, SpikeArray
@@ -121,6 +122,18 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         metavar="FILE",
         help="TOML simulation configuration.",
+    )
+    dataset_input = simulate_parser.add_mutually_exclusive_group()
+    dataset_input.add_argument(
+        "--inputs-json",
+        metavar="JSON",
+        help="Process a JSON array of input vectors sequentially.",
+    )
+    dataset_input.add_argument(
+        "--inputs-file",
+        type=Path,
+        metavar="PATH",
+        help="Process a .json/.jsonl dataset, or JSON Lines from '-' standard input.",
     )
     simulate_parser.add_argument("--csv", action="store_true", help="Also save trace CSV files.")
     simulate_parser.add_argument(
@@ -293,14 +306,32 @@ def _encoding_report(
 
 def _simulate_config(arguments: argparse.Namespace) -> None:
     config = load_config(arguments.config)
-    result = _run_config(config)
-    paths = _save_configured_result(
-        result,
+    if arguments.inputs_json is None and arguments.inputs_file is None:
+        result = _run_config(config)
+        paths = _save_configured_result(
+            result,
+            config,
+            save_csv=arguments.csv,
+            force=arguments.force,
+        )
+        _emit(_simulation_report(result, config, paths), json_output=arguments.json_output)
+        return
+
+    vectors = iter_dataset_inputs(
+        inputs_json=arguments.inputs_json,
+        inputs_file=arguments.inputs_file,
+        stdin=sys.stdin,
+        expected_features=int(config.network.weights.shape[1]),
+    )
+    summary = run_sequential_dataset(
         config,
+        vectors,
+        configuration_source=arguments.config,
         save_csv=arguments.csv,
         force=arguments.force,
+        emit_sample=lambda report: _emit_dataset_record(report, json_output=arguments.json_output),
     )
-    _emit(_simulation_report(result, config, paths), json_output=arguments.json_output)
+    _emit_dataset_record(summary, json_output=arguments.json_output)
 
 
 def _run_config(config: SimulationConfig) -> SimulationResult:
@@ -403,6 +434,33 @@ def _inspect_result(arguments: argparse.Namespace) -> None:
         _emit(summary, json_output=True)
         return
     _print_inspection(summary)
+
+
+def _emit_dataset_record(report: Mapping[str, object], *, json_output: bool) -> None:
+    if json_output:
+        print(json.dumps(report, sort_keys=True, allow_nan=False), flush=True)
+        return
+    if report["record_type"] == "sample":
+        print(
+            f"sample {report['sample_index']}: "
+            f"spike counts={_human_value(report['spike_counts'])}; "
+            f"first spike times={_human_value(report['first_spike_times'])}; "
+            f"spike count winner={_human_value(report['spike_count_winner'])}; "
+            f"spike count ties={_human_value(report['spike_count_ties'])}; "
+            f"first spike winner={_human_value(report['first_spike_winner'])}; "
+            f"first spike ties={_human_value(report['first_spike_ties'])}; "
+            f"simulation seconds={report['simulation_seconds']}; "
+            f"artifact paths={_human_value(report['artifact_paths'])}",
+            flush=True,
+        )
+        return
+    print(
+        f"status: {report['status']}; "
+        f"samples processed: {report['samples_processed']}; "
+        f"aggregate output spike count: {report['aggregate_output_spike_count']}; "
+        f"simulation seconds: {report['simulation_seconds']}",
+        flush=True,
+    )
 
 
 def _emit(report: Mapping[str, object], *, json_output: bool) -> None:
