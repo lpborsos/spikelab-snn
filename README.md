@@ -1,12 +1,25 @@
 # SpikeLab SNN
 
+[![CI](https://github.com/lpborsos/spikelab-snn/actions/workflows/ci.yml/badge.svg)](https://github.com/lpborsos/spikelab-snn/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/downloads/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
 > **Status:** Pre-alpha. Core types, spike encoders, dense projection, vectorized LIF transitions, immutable simulation traces, output decoders, and model-category summaries are available.
 
-## Scope
+## Features
 
-The MVP uses NumPy on CPU to demonstrate spike encoding, dense weighted integration, discrete leaky integrate-and-fire neurons, hard and soft reset, simulation traces, and output decoding. It intentionally excludes training, recurrent networks, batching, GPU support, and claims of biological fidelity or energy efficiency.
+- Seeded Bernoulli rate encoding and deterministic linear or reciprocal latency encoding.
+- Dense weighted projection with explicit `(output_neurons, input_features)` orientation.
+- Vectorized discrete LIF updates with hard or soft reset.
+- Immutable, time-major traces for current, membrane state, and output spikes.
+- Spike-count and first-spike decoding with explicit tie metadata.
+- Validated TOML configuration, CLI execution, JSON/NPZ serialization, optional CSV export, and headless Matplotlib visualization.
+
+## Non-goals
+
+The `v0.1.0` MVP does not include training, recurrent networks, multiple layers, batching, GPU execution, biological-unit modeling, hardware energy measurement, or a generic plugin system. It makes no claim of biological fidelity or general-purpose SNN framework completeness.
 
 ## Installation
 
@@ -51,7 +64,7 @@ Linear inputs outside `[0, 1]` always raise `EncodingError`. Reciprocal non-posi
 
 Core validation and immutable dense LIF network configuration are also available:
 
-````python
+```python
 import numpy as np
 
 from spikelab_snn.decoding import (
@@ -85,6 +98,7 @@ print(first_spike_result.first_spikes, first_spike_result.winner, first_spike_re
 print(parameter_summary.parameters)  # {"weights": 4}
 print(parameter_summary.hyperparameters)  # {"threshold": 2, "beta": 2}
 print(parameter_summary.runtime_state)  # {"membrane_potential": 2}
+```
 
 Scalar threshold, beta, and initial membrane values are broadcast across output neurons. Stored network arrays are defensive, C-contiguous `float64` copies exposed as read-only. `simulate(input_spikes, network)` accepts a non-empty, time-major boolean array with shape `(timesteps, input_features)`, runs the configured dense LIF layer in timestep order, and returns a frozen `SimulationResult`. Its owned, read-only traces contain the input spikes, `float64` synaptic current, pre-reset membrane, boolean output spikes, and post-reset membrane. Configuration and shape metadata are exposed through an immutable mapping. An optional per-run `initial_membrane` overrides the network's configured initial state without changing the network. Weights are oriented as `(output_neurons, input_features)` and applied as `W @ X[t]`; positive, zero, and negative weights are supported, with no implicit bias. Invalid shapes raise `ShapeError`; non-finite or out-of-range configuration values raise `ConfigurationError`.
 
@@ -176,7 +190,7 @@ Package and CLI metadata remain available:
 ```bash
 python -c "import spikelab_snn; print(spikelab_snn.__version__)"
 spikelab-snn --help
-````
+```
 
 ## Command line
 
@@ -270,6 +284,15 @@ configuration / encoded spikes
 
 See `docs/architecture.md` for boundaries and dependency direction, `docs/math-spec.md` for normative numerical behavior, and `docs/project-management/PRD.md` for product scope and acceptance criteria.
 
+## Documentation
+
+- [`docs/math-spec.md`](docs/math-spec.md): normative equations, indexing, shapes, dtypes, and edge policies.
+- [`docs/architecture.md`](docs/architecture.md): component boundaries, data flow, serialization, extension points, and dependency direction.
+- [`docs/public-api.md`](docs/public-api.md): minimal examples for every supported Python API.
+- [`docs/verification.md`](docs/verification.md): golden-example calculation, equation-to-test mapping, reference-test scope, and reproducibility.
+- [`docs/glossary.md`](docs/glossary.md): project terminology and mathematical symbols.
+- [`docs/limitations.md`](docs/limitations.md): model, capability, numerical, and interpretation limits.
+
 ## Development
 
 Format Python and Markdown sources before running the quality gate:
@@ -292,12 +315,19 @@ python -m build
 
 ## Limitations
 
-The planned `v0.1.0` model is an unbatched, feedforward, fixed-weight educational simulator with a simplified discrete LIF neuron and no biological unit system.
+SpikeLab SNN is an unbatched, feedforward, fixed-weight educational simulator built around a simplified discrete LIF neuron. It has no training, biological unit system, hardware energy measurement, continuous-time solver, or multi-spike-per-step representation. See [`docs/limitations.md`](docs/limitations.md) for the complete scope and reproducibility constraints.
 
 ## License
 
 Licensed under the Apache License 2.0. See `LICENSE`.
 
-## References
+## References and acknowledgments
 
-The design is informed by official NumPy, Python packaging, pytest, and snnTorch educational documentation. Reference implementations may be used only for optional development validation; the production simulator remains an original NumPy implementation.
+The production simulator is an original NumPy implementation. The following materials informed its numerical vocabulary, packaging, tests, and optional comparison strategy:
+
+- [NumPy documentation](https://numpy.org/doc/stable/) for array semantics, random generators, matrix multiplication, and NPZ persistence.
+- [Python Packaging User Guide](https://packaging.python.org/) for the `pyproject.toml` package layout and distribution workflow.
+- [pytest documentation](https://docs.pytest.org/) for test organization, markers, and fixtures.
+- [snnTorch documentation and tutorials](https://snntorch.readthedocs.io/) as conceptual background and an optional external comparison target. snnTorch does not define SpikeLab SNN's equations or runtime behavior.
+
+The normative conventions, including time-major arrays, update order, inclusive threshold comparison, and reset semantics, are defined in [`docs/math-spec.md`](docs/math-spec.md).
