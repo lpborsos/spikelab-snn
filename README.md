@@ -214,6 +214,20 @@ spikelab-snn inspect --result artifacts/handwritten
 
 Add `--json` to any leaf command for machine-readable output. The handwritten demo runs without files or network access. `--output <directory>` saves its JSON and NPZ artifacts; select formats explicitly with `--save-json`, `--save-npz`, or `--save-csv`. Configured simulations use their `[output]` directory and accept `--csv` for additional trace CSV files. Existing artifacts require `--force`.
 
+Process independent static vectors sequentially by replacing the configured `[input].values` for one invocation:
+
+```bash
+spikelab-snn simulate --config examples/sequential.toml \
+  --inputs-json '[[2, 3], [4, 5], [6, 7]]' --json
+spikelab-snn simulate --config examples/sequential.toml --inputs-file samples.json
+produce-samples | spikelab-snn simulate \
+  --config examples/sequential.toml --inputs-file - --json
+```
+
+The bundled [`examples/sequential.toml`](examples/sequential.toml) is ready to use and writes JSON and NPZ sample artifacts to `artifacts/sequential`. A second run against that directory requires `--force`.
+
+`--inputs-json` accepts a JSON array of vectors. `--inputs-file` selects `.json`, case-insensitive `.jsonl`, or `-` for JSON Lines on standard input; JSON Lines sources are consumed and reported incrementally. Dataset `--json` output is JSON Lines with one flushed sample record followed by one completion summary. Each sample starts from the configured initial membrane; a rate encoder instead keeps one seeded local random stream across samples. Requested JSON, NPZ, or CSV artifacts are written below the configured output directory as `samples/NNNNNN/` with an append-only `manifest.jsonl`. Dataset `--force` replaces only a recognized prior dataset root.
+
 Handled usage and configuration errors exit with status 2, simulation or validation errors with status 3, and serialization errors with status 4.
 
 ## Executable examples and benchmark
