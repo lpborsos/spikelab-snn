@@ -151,6 +151,6 @@ jobs:
       - name: Retain candidate distributions
         uses: actions/upload-artifact@v4
         with:
-          name: spikelab-snn-${{ github.ref_name }}-distributions
+          name: spikelab-snn-${{ github.run_id }}-distributions
           path: dist/
           if-no-files-found: error
