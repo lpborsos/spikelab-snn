@@ -192,9 +192,10 @@ def test_loader_rejects_metadata_that_disagrees_with_npz(tmp_path: Path) -> None
 def test_loader_wraps_missing_artifact_errors_with_path_context(tmp_path: Path) -> None:
     directory = tmp_path / "missing"
 
-    with pytest.raises(SerializationError, match=r"missing/summary\.json") as error_info:
+    with pytest.raises(SerializationError) as error_info:
         load_result(directory)
 
+    assert str(directory / "summary.json") in str(error_info.value)
     assert isinstance(error_info.value.__cause__, OSError)
 
 
