@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Integration Test Quality'
+  short_description: 'Validate truthful SpikeLab integration tests'
+  default_prompt: 'Use $integration-test-quality to write, review, or repair integration tests against SpikeLab SNN specifications and repository invariants.'

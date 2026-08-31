@@ -1,0 +1,48 @@
+# Definition of done
+
+Use this checklist before requesting review. Mark an item not applicable only when the pull request explains why.
+
+## Requirement and scope
+
+- [ ] The task ID and requirement IDs are recorded.
+- [ ] Every acceptance criterion is satisfied with observable evidence.
+- [ ] Dependencies are complete and no unresolved mathematical decision remains.
+- [ ] The implementation is the smallest complete change for the task.
+- [ ] The diff contains no unrelated refactor or scope expansion.
+- [ ] No training, batching, recurrence, GPU support, plugin system, generated artifact, or large binary was added without explicit approval.
+
+## Implementation contracts
+
+- [ ] Production code is typed and documented according to repository conventions.
+- [ ] Spike arrays remain time-major `numpy.bool_` arrays with shape `(timesteps, features)`.
+- [ ] Weights remain `numpy.float64` arrays with shape `(output_neurons, input_features)` by default.
+- [ ] Numerical behavior uses `I[t] = W @ X[t]` and the update order in `docs/math-spec.md`.
+- [ ] Caller-owned arrays are not mutated unexpectedly.
+- [ ] Random behavior uses an injected local `numpy.random.Generator`, never global RNG state.
+- [ ] Invalid inputs are not silently clipped unless a documented public policy requests clipping.
+- [ ] Any change to equations, indexing, comparisons, orientation, reset semantics, or update order has maintainer approval and an accepted ADR.
+- [ ] No unapproved runtime dependency or framework replacement was introduced.
+
+## Tests and documentation
+
+- [ ] Focused behavioral tests cover the changed contract, boundaries, and plausible regressions.
+- [ ] Focused tests pass.
+- [ ] Public behavior is reflected in the README or relevant document under `docs/`.
+- [ ] Tests and documentation changed alongside behavior where applicable.
+- [ ] Screenshots are included only when visualization output changed.
+
+## Full verification
+
+- [ ] `ruff format --check .`
+- [ ] `mdformat --check .`
+- [ ] `ruff check .`
+- [ ] `mypy src/spikelab_snn`
+- [ ] `pytest -m "not reference" --cov=spikelab_snn --cov-fail-under=90`
+- [ ] `python -m build`
+- [ ] CI is green.
+
+## Task closure
+
+- [ ] The task plan or tracker is updated.
+- [ ] The completion report lists changed files, exact verification commands, results, assumptions, and remaining risks.
+- [ ] Any PRD deviation is identified and approved rather than left implicit.

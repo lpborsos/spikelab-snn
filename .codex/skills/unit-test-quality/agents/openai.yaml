@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Unit Test Quality'
+  short_description: 'Validate truthful, isolated unit tests'
+  default_prompt: 'Use $unit-test-quality to write or review unit tests against the project quality rules.'

@@ -1,0 +1,27 @@
+[simulation]
+timesteps = 6
+
+[input]
+values = [2.0, 3.0]
+
+[encoder]
+type = "reciprocal_latency"
+scale = 6.0
+out_of_range = "error"
+non_positive = "no_spike"
+
+[network]
+weights = [
+  [0.5, 1.5],
+  [-1.0, 2.0],
+]
+threshold = [0.1, 0.5]
+beta = [0.5, 0.5]
+reset_mode = "hard"
+initial_membrane = [0.0, 0.0]
+
+[output]
+directory = "artifacts/handwritten"
+save_json = true
+save_npz = true
+save_plots = true

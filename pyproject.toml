@@ -1,0 +1,82 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spikelab-snn"
+version = "0.1.0"
+description = "A compact, inspectable spiking neural network simulator built with NumPy."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = ["numpy>=1.26,<2.5"]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "mdformat>=0.7.22",
+  "mdformat-gfm>=0.4.1",
+  "mdformat-frontmatter>=2.1",
+  "mypy>=1.11",
+  "pytest>=8.3",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+]
+viz = ["matplotlib>=3.8"]
+reference = [
+  "snntorch>=1.0,<2",
+  "torch>=2.2,<3",
+]
+
+[project.scripts]
+spikelab-snn = "spikelab_snn.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+spikelab_snn = ["py.typed"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers"
+testpaths = ["tests"]
+markers = [
+  "reference: tests requiring an optional external SNN implementation",
+]
+
+[tool.coverage.run]
+branch = true
+patch = ["subprocess"]
+source = ["spikelab_snn"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 90
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = [".codex", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mdformat]
+wrap = "keep"
+number = false
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["spikelab_snn"]
+mypy_path = "src"
