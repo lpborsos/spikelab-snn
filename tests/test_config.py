@@ -92,9 +92,12 @@ def test_loader_rejects_invalid_encoder_values_with_file_and_field_context(
 ) -> None:
     path = _write_config(tmp_path, encoder_toml=replacement)
 
-    with pytest.raises(ConfigurationError, match=rf"{path}.*field '{field}'") as error_info:
+    with pytest.raises(ConfigurationError) as error_info:
         load_config(path)
 
+    message = str(error_info.value)
+    assert str(path) in message
+    assert f"field '{field}'" in message
     assert isinstance(error_info.value.__cause__, ConfigurationError)
 
 
@@ -131,18 +134,20 @@ def test_loader_wraps_toml_syntax_errors_with_file_context(tmp_path: Path) -> No
     path = tmp_path / "broken.toml"
     path.write_text("[simulation\ntimesteps = 6", encoding="utf-8")
 
-    with pytest.raises(ConfigurationError, match=rf"{path}: invalid TOML") as error_info:
+    with pytest.raises(ConfigurationError) as error_info:
         load_config(path)
 
+    assert f"{path}: invalid TOML" in str(error_info.value)
     assert error_info.value.__cause__ is not None
 
 
 def test_loader_wraps_file_errors_with_path_context(tmp_path: Path) -> None:
     path = tmp_path / "missing.toml"
 
-    with pytest.raises(ConfigurationError, match=rf"{path}: unable to read") as error_info:
+    with pytest.raises(ConfigurationError) as error_info:
         load_config(path)
 
+    assert f"{path}: unable to read" in str(error_info.value)
     assert isinstance(error_info.value.__cause__, OSError)
 
 
