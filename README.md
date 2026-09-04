@@ -270,7 +270,15 @@ produce-samples | spikelab-snn simulate \
 
 The bundled [`examples/sequential.toml`](examples/sequential.toml) is ready to use and writes each invocation's JSON and NPZ sample artifacts to a unique directory such as `artifacts/1788100000000000000-sequential`. Consecutive runs never replace or block on an earlier run.
 
-`--inputs-json` accepts a JSON array of vectors. `--inputs-file` selects `.json`, case-insensitive `.jsonl`, or `-` for JSON Lines on standard input; JSON Lines sources are consumed and reported incrementally. Dataset `--json` output is JSON Lines with one flushed sample record followed by one completion summary. Each sample starts from the configured initial membrane; a rate encoder instead keeps one seeded local random stream across samples. Requested JSON, NPZ, or CSV artifacts are written below the allocated run directory as `samples/NNNNNN/` with an append-only `manifest.jsonl`. The manifest header and completion summary include `artifact_directory`.
+`--inputs-json` accepts a JSON array of vectors. `--inputs-file` selects `.json`,
+case-insensitive `.jsonl`, or `-` for JSON Lines on standard input. Every source is consumed and
+encoder-validated in full before the first sample is simulated, emitted, or persisted; a bad
+later vector therefore produces no partial table, JSON Lines, manifest, or sample artifacts.
+After validation, dataset `--json` output contains one flushed sample record followed by one
+completion summary. Each sample starts from the configured initial membrane; a rate encoder
+keeps one seeded local random stream across samples. Requested JSON, NPZ, or CSV artifacts are
+written below the allocated run directory as `samples/NNNNNN/` with an append-only
+`manifest.jsonl`. The manifest header and completion summary include `artifact_directory`.
 
 Handled usage and configuration errors exit with status 2, simulation or validation errors with status 3, and serialization errors with status 4.
 

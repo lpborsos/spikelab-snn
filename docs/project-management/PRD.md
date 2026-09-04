@@ -800,6 +800,20 @@ them, and provide directly runnable handwritten configurations for every encoder
 - the former ambiguous `handwritten.toml` path is removed and all callers are migrated;
 - simulation input overrides and automatic input normalization are not added.
 
+### FR-065 — Atomic sequential input validation
+
+Validate every sequential input vector against structural and encoder-domain rules before
+simulating, reporting, or persisting any sample.
+
+**Acceptance criteria:**
+
+- JSON arrays, JSON Lines files, and standard-input JSON Lines are consumed and validated in
+  their entirety before the first sample is simulated;
+- a malformed, shape-invalid, non-finite, or encoder-invalid later vector emits no sample output
+  and creates no dataset artifact directory;
+- valid datasets preserve source order and one continuous encoder random stream;
+- failures retain the established configuration or encoding exit code and diagnostic.
+
 ### FR-070 — Raster visualization
 
 Plot input and output spike trains.
@@ -1724,6 +1738,17 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 **Dependencies:** SPL-046\
 **Acceptance:** FR-064.
 
+#### SPL-048 — Atomic sequential input validation
+
+**Deliverables:**
+
+- whole-source validation and encoding before sequential simulation side effects;
+- regression coverage for late rate-domain and malformed-record failures;
+- updated sequential CLI documentation.
+
+**Dependencies:** SPL-046, SPL-047\
+**Acceptance:** FR-065.
+
 ______________________________________________________________________
 
 ## 23. Requirements Traceability Matrix
@@ -1748,6 +1773,7 @@ ______________________________________________________________________
 | FR-062      | SPL-045         | CLI table integration tests     |
 | FR-063      | SPL-046         | Encoder override CLI tests      |
 | FR-064      | SPL-047         | Seed replay and example tests   |
+| FR-065      | SPL-048         | Atomic rejection CLI tests      |
 | FR-070      | SPL-034         | Headless raster render test     |
 | FR-071      | SPL-034         | Headless membrane render test   |
 | FR-080      | SPL-040         | CI executes examples            |

@@ -23,6 +23,8 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 - Handwritten and configured single or sequential simulations now accept runtime encoder
   overrides, including a `temporal` alias for reciprocal latency, while retaining explicit
   mode-specific validation and effective-configuration artifact metadata.
+- Sequential datasets now validate and encode the complete input source before simulation,
+  reporting, or artifact allocation, preventing partial results when a later vector is invalid.
 - Rate simulation overrides now generate and report a reproducible seed when one is omitted, and
   the handwritten network now has separate rate, linear-latency, and reciprocal-latency TOML
   configurations. The rate configuration demonstrates scaled raw inputs outside `[0, 1]`.

@@ -89,8 +89,13 @@ def run_sequential_dataset(
     save_csv: bool,
     emit_sample: SampleEmitter,
 ) -> dict[str, object]:
-    """Simulate and report each vector in source order, then return aggregate fields."""
+    """Validate and encode every vector before simulating or reporting any sample."""
     encoder = _dataset_encoder(config)
+    encoded_samples = [
+        (values, encoder.encode(values, config.simulation.timesteps)) for values in vectors
+    ]
+    if not encoded_samples:
+        raise ConfigurationError("dataset must contain at least one input vector")
     artifacts_enabled = config.output.save_json or config.output.save_npz or save_csv
     artifact_run = (
         DatasetArtifactRun(
@@ -108,8 +113,7 @@ def run_sequential_dataset(
     try:
         if artifact_run is not None:
             artifact_run.prepare()
-        for sample_index, values in enumerate(vectors):
-            input_spikes = encoder.encode(values, config.simulation.timesteps)
+        for sample_index, (values, input_spikes) in enumerate(encoded_samples):
             started = time.perf_counter()
             result = simulate(input_spikes, config.network)
             duration = time.perf_counter() - started
@@ -121,9 +125,6 @@ def run_sequential_dataset(
             samples_processed += 1
             aggregate_spikes += sum(cast(list[int], report["spike_counts"]))
             simulation_seconds += duration
-
-        if samples_processed == 0:
-            raise ConfigurationError("dataset must contain at least one input vector")
 
         summary: dict[str, object] = {
             "record_type": "summary",

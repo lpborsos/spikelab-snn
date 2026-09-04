@@ -187,92 +187,6 @@ def test_file_formats_match_standard_input_json_lines(tmp_path: Path, suffix: st
         }
 
 
-def test_standard_input_flushes_each_sample_before_eof(tmp_path: Path) -> None:
-    config = _write_config(tmp_path)
-    process = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "spikelab_snn",
-            "simulate",
-            "--config",
-            str(config),
-            "--inputs-file",
-            "-",
-            "--json",
-        ],
-        cwd=tmp_path,
-        env=_environment(),
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    assert process.stdin is not None
-    assert process.stdout is not None
-    assert process.stderr is not None
-    try:
-        process.stdin.write("[2, 3]\n")
-        process.stdin.flush()
-        first_line = process.stdout.readline()
-        first = json.loads(first_line)
-        assert first["record_type"] == "sample"
-        assert first["sample_index"] == 0
-        assert process.poll() is None
-        process.stdin.close()
-        assert process.wait(timeout=10) == 0
-        remaining = process.stdout.read()
-        assert [record["record_type"] for record in _records(remaining)] == ["summary"]
-        assert process.stderr.read() == ""
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait(timeout=10)
-
-
-def test_human_standard_input_streams_one_open_table_before_eof(tmp_path: Path) -> None:
-    config = _write_config(tmp_path)
-    process = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "spikelab_snn",
-            "simulate",
-            "--config",
-            str(config),
-            "--inputs-file",
-            "-",
-        ],
-        cwd=tmp_path,
-        env=_environment(),
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    assert process.stdin is not None
-    assert process.stdout is not None
-    assert process.stderr is not None
-    try:
-        process.stdin.write("[2, 3]\n")
-        process.stdin.flush()
-        emitted = [process.stdout.readline() for _ in range(5)]
-        assert "| SAMPLE ID" in emitted[1]
-        assert "| S0-T1" in emitted[3]
-        assert "| S0-T2" in emitted[4]
-        assert process.poll() is None
-        process.stdin.close()
-        assert process.wait(timeout=10) == 0
-        remaining = process.stdout.read()
-        assert "| RUN SUMMARY" in remaining
-        assert remaining.count("| SAMPLE ID") == 0
-        assert process.stderr.read() == ""
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait(timeout=10)
-
-
 @pytest.mark.parametrize(
     ("source_name", "setup", "expected"),
     [
@@ -347,7 +261,9 @@ def test_inline_record_validation_stops_with_configuration_error(
     assert expected in completed.stderr
 
 
-def test_malformed_stream_reports_sample_and_line_without_completion_record(tmp_path: Path) -> None:
+def test_malformed_stream_is_fully_validated_before_any_sample_is_emitted(
+    tmp_path: Path,
+) -> None:
     config = _write_config(tmp_path)
 
     completed = _run_cli(
@@ -357,12 +273,9 @@ def test_malformed_stream_reports_sample_and_line_without_completion_record(tmp_
     )
 
     assert completed.returncode == 2
-    records = _records(completed.stdout)
-    assert len(records) == 1
-    assert records[0]["sample_index"] == 0
+    assert completed.stdout == ""
     assert "sample 1, source line 3" in completed.stderr
     assert "malformed JSON" in completed.stderr
-    assert all(record["record_type"] != "summary" for record in records)
 
 
 def test_encoder_domain_failure_retains_spikelab_error_exit_code(tmp_path: Path) -> None:
@@ -376,6 +289,39 @@ def test_encoder_domain_failure_retains_spikelab_error_exit_code(tmp_path: Path)
     assert completed.returncode == 3
     assert completed.stdout == ""
     assert "exceeds the available timesteps" in completed.stderr
+
+
+def test_rate_dataset_rejects_late_out_of_range_value_before_any_side_effect(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "sequential"
+    config = _write_config(
+        tmp_path,
+        output=output,
+        save_json=True,
+        save_npz=True,
+        encoder="rate",
+    )
+
+    completed = _run_cli(
+        [
+            "simulate",
+            "--config",
+            str(config),
+            "--inputs-json",
+            "[[2, 3], [4, 5], [6, 7]]",
+            "--encode",
+            "rate",
+            "--max-expected-value",
+            "5",
+        ],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 3
+    assert completed.stdout == ""
+    assert "rate probabilities must be between 0 and 1; got 1.2 at index 0" in completed.stderr
+    assert _run_directories(output) == []
 
 
 def test_human_dataset_output_streams_all_samples_in_one_timeline_table(
@@ -552,7 +498,7 @@ def test_consecutive_runs_allocate_distinct_epoch_named_directories(tmp_path: Pa
         assert (run_directory / "samples" / "000000" / "summary.json").is_file()
 
 
-def test_failed_streaming_artifact_run_leaves_incomplete_manifest(tmp_path: Path) -> None:
+def test_invalid_stream_creates_no_artifact_run(tmp_path: Path) -> None:
     output = tmp_path / "partial"
     config = _write_config(tmp_path, output=output, save_npz=True)
 
@@ -563,10 +509,8 @@ def test_failed_streaming_artifact_run_leaves_incomplete_manifest(tmp_path: Path
     )
 
     assert completed.returncode == 2
-    run_directory = _only_run_directory(output)
-    manifest = _records((run_directory / "manifest.jsonl").read_text(encoding="utf-8"))
-    assert [entry["record_type"] for entry in manifest] == ["manifest", "sample"]
-    assert (run_directory / "samples" / "000000" / "traces.npz").is_file()
+    assert completed.stdout == ""
+    assert _run_directories(output) == []
 
 
 def test_sequential_encoder_override_uses_one_effective_rate_stream(
