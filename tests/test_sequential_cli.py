@@ -230,6 +230,49 @@ def test_standard_input_flushes_each_sample_before_eof(tmp_path: Path) -> None:
             process.wait(timeout=10)
 
 
+def test_human_standard_input_streams_one_open_table_before_eof(tmp_path: Path) -> None:
+    config = _write_config(tmp_path)
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "spikelab_snn",
+            "simulate",
+            "--config",
+            str(config),
+            "--inputs-file",
+            "-",
+        ],
+        cwd=tmp_path,
+        env=_environment(),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdin is not None
+    assert process.stdout is not None
+    assert process.stderr is not None
+    try:
+        process.stdin.write("[2, 3]\n")
+        process.stdin.flush()
+        emitted = [process.stdout.readline() for _ in range(5)]
+        assert "| SAMPLE ID" in emitted[1]
+        assert "| S0-T1" in emitted[3]
+        assert "| S0-T2" in emitted[4]
+        assert process.poll() is None
+        process.stdin.close()
+        assert process.wait(timeout=10) == 0
+        remaining = process.stdout.read()
+        assert "| RUN SUMMARY" in remaining
+        assert remaining.count("| SAMPLE ID") == 0
+        assert process.stderr.read() == ""
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+
+
 @pytest.mark.parametrize(
     ("source_name", "setup", "expected"),
     [
@@ -335,8 +378,11 @@ def test_encoder_domain_failure_retains_spikelab_error_exit_code(tmp_path: Path)
     assert "exceeds the available timesteps" in completed.stderr
 
 
-def test_human_dataset_output_is_concise_and_labeled(tmp_path: Path) -> None:
-    config = _write_config(tmp_path)
+def test_human_dataset_output_streams_all_samples_in_one_timeline_table(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "sequential"
+    config = _write_config(tmp_path, output=output, save_json=True, save_npz=True)
 
     completed = _run_cli(
         ["simulate", "--config", str(config), "--inputs-json", "[[2, 3], [4, 5]]"],
@@ -344,17 +390,31 @@ def test_human_dataset_output_is_concise_and_labeled(tmp_path: Path) -> None:
     )
 
     assert completed.returncode == 0
-    lines = completed.stdout.splitlines()
-    assert len(lines) == 3
-    assert lines[0].startswith("sample 0: spike counts=")
-    assert "first spike times=" in lines[0]
-    assert "spike count winner=" in lines[0]
-    assert "first spike winner=" in lines[0]
-    assert "simulation seconds=" in lines[0]
-    assert lines[-1].startswith("status: complete; samples processed: 2;")
+    assert completed.stderr == ""
+    assert completed.stdout.count("| SAMPLE ID") == 1
+    assert (
+        "| S0-T1      | 2                   | [0,0,1,0,0,0]  | [0,1,1,0,0,0]   | "
+        "2           | 1           | summary.json, traces.npz |"
+    ) in completed.stdout
+    assert (
+        "| S0-T2      | 3                   | [0,1,0,0,0,0]  | [0,1,0,0,0,0]   | "
+        "1           | 1           |                          |"
+    ) in completed.stdout
+    assert (
+        "| S1-T1      | 4                   | [0,1,0,0,0,0]  | [0,1,0,0,0,0]   | "
+        "1           | 1           | summary.json, traces.npz |"
+    ) in completed.stdout
+    assert (
+        "| S1-T2      | 5                   | [0,1,0,0,0,0]  | [0,1,0,0,0,0]   | "
+        "1           | 1           |                          |"
+    ) in completed.stdout
+    assert completed.stdout.count("summary.json, traces.npz") == 2
+    assert "| Encoder           | Reciprocal latency " in completed.stdout
+    assert "| Samples processed | 2                  " in completed.stdout
+    assert "| Output spikes     | 5                  " in completed.stdout
+    assert "| Status            | Complete           " in completed.stdout
+    assert "| Artifact root     | " in completed.stdout
     assert "membrane" not in completed.stdout
-    assert "input spikes" not in completed.stdout
-    assert "output spikes" not in completed.stdout
 
 
 @pytest.mark.parametrize(
@@ -507,6 +567,47 @@ def test_failed_streaming_artifact_run_leaves_incomplete_manifest(tmp_path: Path
     manifest = _records((run_directory / "manifest.jsonl").read_text(encoding="utf-8"))
     assert [entry["record_type"] for entry in manifest] == ["manifest", "sample"]
     assert (run_directory / "samples" / "000000" / "traces.npz").is_file()
+
+
+def test_sequential_encoder_override_uses_one_effective_rate_stream(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "override-rate-run"
+    config = _write_config(tmp_path, output=output, save_npz=True)
+
+    completed = _run_cli(
+        [
+            "simulate",
+            "--config",
+            str(config),
+            "--encode",
+            "rate",
+            "--inputs-json",
+            "[[0.5, 0.5], [0.5, 0.5]]",
+            "--json",
+        ],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    records = _records(completed.stdout)
+    assert [record["encoder_type"] for record in records[:-1]] == ["rate", "rate"]
+    seed = records[0]["seed"]
+    assert isinstance(seed, int)
+    assert 0 <= seed < 2**128
+    assert [record["seed"] for record in records[:-1]] == [seed, seed]
+    run_directory = _only_run_directory(output)
+    with np.load(run_directory / "samples" / "000000" / "traces.npz") as first_archive:
+        first = first_archive["input_spikes"]
+    with np.load(run_directory / "samples" / "000001" / "traces.npz") as second_archive:
+        second = second_archive["input_spikes"]
+    shared = RateEncoder(rng=np.random.default_rng(seed))
+    np.testing.assert_array_equal(first, shared.encode([0.5, 0.5], 6))
+    np.testing.assert_array_equal(second, shared.encode([0.5, 0.5], 6))
+    manifest = _records((run_directory / "manifest.jsonl").read_text(encoding="utf-8"))
+    assert manifest[0]["encoder_type"] == "rate"
+    assert manifest[0]["seed"] == seed
 
 
 def test_rate_encoding_advances_one_local_random_stream(tmp_path: Path) -> None:

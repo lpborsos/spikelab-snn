@@ -748,6 +748,58 @@ Provide one command that runs the reference example.
 - optionally saves trace CSV/JSON/NPZ and plots;
 - command output states the selected update and reset conventions.
 
+### FR-062 — Consistent compact CLI tables
+
+Present every successful human-readable leaf command as compact ASCII tables while preserving
+undecorated JSON or JSON Lines under `--json`.
+
+**Acceptance criteria:**
+
+- encode, demo, configured simulation, sequential simulation, and inspect use the same ASCII
+  border and cell style;
+- timeline output uses descriptive headers and one `S<sample>-T<timeline>` row per input or
+  output channel;
+- timeline rows show the input value, input spikes, output spikes, spike count, and first-spike
+  time where those values apply;
+- sequential human output streams every sample and timeline through one table with one header;
+- sequential artifact names appear once per sample, with the artifact root reported once;
+- no third-party runtime dependency is added.
+
+### FR-063 — Runtime simulation encoder selection
+
+Allow the handwritten demo and configured simulations to select any supported encoder at
+invocation time without editing the underlying TOML configuration.
+
+**Acceptance criteria:**
+
+- `demo handwritten` and `simulate` accept `--encode` with rate, linear-latency, and
+  reciprocal-latency choices;
+- `temporal` is a documented CLI alias for reciprocal latency;
+- mode-specific seed, normalization, clipping, scale, and latency-policy arguments are explicit
+  and validated;
+- one effective encoder configuration drives encoding, reports, sequential random streams,
+  artifact metadata, and inspection;
+- switching modes never introduces automatic data-dependent normalization or silent clipping;
+- standalone encode-only commands remain available.
+
+### FR-064 — Automatic rate seeds and encoder-specific examples
+
+Make stochastic simulation overrides convenient without hiding the value required to reproduce
+them, and provide directly runnable handwritten configurations for every encoder domain.
+
+**Acceptance criteria:**
+
+- a rate override generates a 128-bit seed from operating-system entropy when neither `--seed`
+  nor an existing rate configuration supplies one;
+- the effective configuration, human and JSON output, sequential manifest, and result summary
+  report the generated seed;
+- rerunning with the reported seed reproduces the same rate-encoded input and network output;
+- separate `handwritten-rate.toml`, `handwritten-linear-latency.toml`, and
+  `handwritten-reciprocal-latency.toml` files execute complete simulations, with the rate
+  configuration demonstrating raw values outside `[0, 1]` through an explicit expected maximum;
+- the former ambiguous `handwritten.toml` path is removed and all callers are migrated;
+- simulation input overrides and automatic input normalization are not added.
+
 ### FR-070 — Raster visualization
 
 Plot input and output spike trains.
@@ -1062,8 +1114,10 @@ spikelab-snn/
 │   │   └── 0001-core-design.md
 │   └── plans/
 ├── examples/
-│   ├── handwritten.toml
-│   ├── rate_encoding.toml
+│   ├── handwritten-rate.toml
+│   ├── handwritten-linear-latency.toml
+│   ├── handwritten-reciprocal-latency.toml
+│   ├── rate_encoding.py
 │   ├── reset_comparison.py
 │   └── inhibitory_weight.py
 ├── benchmarks/
@@ -1634,6 +1688,42 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 **Priority:** stretch; may be deferred without blocking MVP.\
 **Acceptance:** FR-090.
 
+#### SPL-045 — Compact CLI table output
+
+**Deliverables:**
+
+- shared dependency-free ASCII table presentation;
+- consistent human output for every successful leaf command;
+- preserved machine-readable JSON and JSON Lines output;
+- CLI integration tests and command-line documentation.
+
+**Dependencies:** SPL-033, SPL-043\
+**Acceptance:** FR-062.
+
+#### SPL-046 — Runtime encoder selection
+
+**Deliverables:**
+
+- shared validated encoder override arguments;
+- handwritten reciprocal-latency and seeded-rate simulation presets;
+- configured single and sequential simulation overrides;
+- effective-configuration artifact metadata;
+- CLI integration tests and command-line documentation.
+
+**Dependencies:** SPL-011, SPL-012, SPL-033, SPL-045\
+**Acceptance:** FR-063.
+
+#### SPL-047 — Automatic rate seeds and handwritten configurations
+
+**Deliverables:**
+
+- operating-system-generated and fully reported rate override seeds;
+- three encoder-specific handwritten TOML configurations;
+- migrated examples, tests, CI, and documentation.
+
+**Dependencies:** SPL-046\
+**Acceptance:** FR-064.
+
 ______________________________________________________________________
 
 ## 23. Requirements Traceability Matrix
@@ -1655,6 +1745,9 @@ ______________________________________________________________________
 | FR-051      | SPL-032         | Serialization round trip        |
 | FR-060      | SPL-033         | CLI integration tests           |
 | FR-061      | SPL-023/SPL-033 | Golden CLI test                 |
+| FR-062      | SPL-045         | CLI table integration tests     |
+| FR-063      | SPL-046         | Encoder override CLI tests      |
+| FR-064      | SPL-047         | Seed replay and example tests   |
 | FR-070      | SPL-034         | Headless raster render test     |
 | FR-071      | SPL-034         | Headless membrane render test   |
 | FR-080      | SPL-040         | CI executes examples            |

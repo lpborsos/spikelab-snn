@@ -46,6 +46,28 @@ def test_each_required_command_supports_help(tmp_path: Path, arguments: list[str
     assert completed.stderr == ""
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["demo", "handwritten", "--help"],
+        ["simulate", "--help"],
+    ],
+)
+def test_simulation_commands_document_encoder_overrides(
+    tmp_path: Path,
+    arguments: list[str],
+) -> None:
+    completed = _run_cli(arguments, cwd=tmp_path)
+
+    assert completed.returncode == 0
+    assert "--encode MODE" in completed.stdout
+    assert "--seed" in completed.stdout
+    assert "--max-expected-value" in completed.stdout
+    assert "--scale" in completed.stdout
+    assert "temporal (an alias for" in completed.stdout
+    assert "reciprocal-latency)." in completed.stdout
+
+
 def test_handwritten_demo_reports_complete_golden_result_as_json(tmp_path: Path) -> None:
     completed = _run_cli(["demo", "handwritten", "--json"], cwd=tmp_path)
 
@@ -79,15 +101,70 @@ def test_handwritten_demo_reports_complete_golden_result_as_json(tmp_path: Path)
     assert report["artifact_paths"] == []
 
 
-def test_handwritten_demo_human_output_states_timelines_and_conventions(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("mode", "encoder_type", "input_values"),
+    [
+        ("rate", "rate", [0.4, 0.6]),
+        ("linear-latency", "linear_latency", [0.4, 0.6]),
+        ("reciprocal-latency", "reciprocal_latency", [2.0, 3.0]),
+        ("temporal", "reciprocal_latency", [2.0, 3.0]),
+    ],
+)
+def test_handwritten_demo_runs_complete_network_with_each_encoder(
+    tmp_path: Path,
+    mode: str,
+    encoder_type: str,
+    input_values: list[float],
+) -> None:
+    completed = _run_cli(
+        ["demo", "handwritten", "--encode", mode, "--json"],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    report = json.loads(completed.stdout)
+    assert report["encoder_type"] == encoder_type
+    assert report["raw_input_values"] == input_values
+    assert report["input_shape"] == [6, 2]
+    assert report["output_shape"] == [6, 2]
+    assert len(report["output_spikes"]) == 6
+    assert len(report["spike_counts"]) == 2
+    assert report["seed"] == (7 if mode == "rate" else None)
+
+
+def test_temporal_alias_matches_reciprocal_handwritten_simulation(tmp_path: Path) -> None:
+    temporal = _run_cli(
+        ["demo", "handwritten", "--encode", "temporal", "--json"],
+        cwd=tmp_path,
+    )
+    reciprocal = _run_cli(
+        ["demo", "handwritten", "--encode", "reciprocal-latency", "--json"],
+        cwd=tmp_path,
+    )
+
+    assert temporal.returncode == reciprocal.returncode == 0
+    assert json.loads(temporal.stdout) == json.loads(reciprocal.stdout)
+
+
+def test_handwritten_demo_human_output_uses_descriptive_timeline_tables(
+    tmp_path: Path,
+) -> None:
     completed = _run_cli(["demo", "handwritten"], cwd=tmp_path)
 
     assert completed.returncode == 0
-    assert "input spikes: [[0, 0], [0, 1], [1, 0]" in completed.stdout
-    assert "output spikes: [[0, 0], [1, 1], [1, 0]" in completed.stdout
-    assert "spike counts: [2, 1]" in completed.stdout
-    assert "reset convention: hard: firing neurons reset to zero" in completed.stdout
-    assert "update convention: U_pre[t] = beta * U_post[t-1] + I[t]" in completed.stdout
+    assert completed.stderr == ""
+    assert (
+        "| SAMPLE ID | INPUT VALUE | INPUT TIMELINE | OUTPUT TIMELINE | SPIKE COUNT | FIRST SPIKE |"
+    ) in completed.stdout
+    assert (
+        "| S0-T1     | 2           | [0,0,1,0,0,0]  | [0,1,1,0,0,0]   | 2           | 1           |"
+    ) in completed.stdout
+    assert (
+        "| S0-T2     | 3           | [0,1,0,0,0,0]  | [0,1,0,0,0,0]   | 1           | 1           |"
+    ) in completed.stdout
+    assert "| Reset           | Hard: firing neurons reset to zero   " in completed.stdout
+    assert "| Update          | U_pre[t] = beta * U_post[t-1] + I[t] " in completed.stdout
 
 
 def test_handwritten_demo_optionally_saves_each_trace_format(tmp_path: Path) -> None:
@@ -187,6 +264,52 @@ def test_encode_commands_emit_deterministic_time_major_json(tmp_path: Path) -> N
     ]
 
 
+def test_successful_human_cli_modes_share_ascii_table_style(tmp_path: Path) -> None:
+    output = tmp_path / "result"
+    config = _write_config(tmp_path, output)
+    saved = _run_cli(["simulate", "--config", str(config), "--json"], cwd=tmp_path)
+    result_directory = Path(json.loads(saved.stdout)["artifact_paths"][0]).parent
+    commands = (
+        ["demo", "handwritten"],
+        ["encode", "rate", "--values", "0", "1", "--timesteps", "2", "--seed", "7"],
+        [
+            "encode",
+            "latency",
+            "--method",
+            "reciprocal",
+            "--scale",
+            "6",
+            "--values",
+            "2",
+            "3",
+            "--timesteps",
+            "6",
+        ],
+        ["simulate", "--config", str(config)],
+        ["inspect", "--result", str(result_directory)],
+    )
+
+    for command in commands:
+        completed = _run_cli(command, cwd=tmp_path)
+
+        assert completed.returncode == 0
+        assert completed.stderr == ""
+        assert completed.stdout.startswith("+")
+        assert "| SAMPLE ID" in completed.stdout
+        assert "| INPUT VALUE" in completed.stdout
+        assert "| INPUT TIMELINE" in completed.stdout
+        assert "| OUTPUT TIMELINE" in completed.stdout
+        assert "| SPIKE COUNT" in completed.stdout
+        assert "| FIRST SPIKE" in completed.stdout
+
+    inspected = _run_cli(["inspect", "--result", str(result_directory)], cwd=tmp_path)
+    assert "| RESULT          | VALUE" in inspected.stdout
+    assert "| Summary         | " in inspected.stdout
+    assert str(result_directory / "summary.json") in inspected.stdout
+    assert "| Trace arrays    | " in inspected.stdout
+    assert str(result_directory / "traces.npz") in inspected.stdout
+
+
 def test_simulate_saves_configured_artifacts_and_inspect_reloads_them(tmp_path: Path) -> None:
     output = tmp_path / "result"
     config = _write_config(tmp_path, output)
@@ -218,6 +341,119 @@ def test_simulate_saves_configured_artifacts_and_inspect_reloads_them(tmp_path: 
     assert summary["first_spike_times"] == [1, 1]
     assert summary["package_version"] == "0.1.0"
     assert summary["seed"] is None
+
+
+def test_simulate_encoder_override_drives_output_and_serialized_metadata(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "overridden"
+    config = _write_config(tmp_path, output)
+
+    completed = _run_cli(
+        [
+            "simulate",
+            "--config",
+            str(config),
+            "--encode",
+            "rate",
+            "--seed",
+            "11",
+            "--max-expected-value",
+            "3",
+            "--json",
+        ],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    report = json.loads(completed.stdout)
+    assert report["encoder_type"] == "rate"
+    assert report["seed"] == 11
+    assert report["input_shape"] == [6, 2]
+    assert report["output_shape"] == [6, 2]
+    summary_path = next(
+        Path(path) for path in report["artifact_paths"] if path.endswith("summary.json")
+    )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert summary["seed"] == 11
+    assert summary["configuration"]["encoder"] == {
+        "type": "rate",
+        "seed": 11,
+        "max_expected_value": 3.0,
+        "clip": False,
+    }
+
+
+def test_simulate_rate_override_generates_reported_reproducible_seed(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "automatic-seed"
+    config = _write_config(tmp_path, output)
+    base_arguments = [
+        "simulate",
+        "--config",
+        str(config),
+        "--encode",
+        "rate",
+        "--max-expected-value",
+        "3",
+        "--json",
+    ]
+
+    automatic = _run_cli(base_arguments, cwd=tmp_path)
+
+    assert automatic.returncode == 0
+    assert automatic.stderr == ""
+    automatic_report = json.loads(automatic.stdout)
+    seed = automatic_report["seed"]
+    assert isinstance(seed, int)
+    assert 0 <= seed < 2**128
+    reproduced = _run_cli([*base_arguments[:-1], "--seed", str(seed), "--json"], cwd=tmp_path)
+    assert reproduced.returncode == 0
+    reproduced_report = json.loads(reproduced.stdout)
+    assert reproduced_report["seed"] == seed
+    assert reproduced_report["input_spikes"] == automatic_report["input_spikes"]
+    assert reproduced_report["output_spikes"] == automatic_report["output_spikes"]
+    assert reproduced_report["spike_counts"] == automatic_report["spike_counts"]
+
+    summary_path = next(
+        Path(path) for path in automatic_report["artifact_paths"] if path.endswith("summary.json")
+    )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert summary["seed"] == seed
+    assert summary["configuration"]["encoder"]["seed"] == seed
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (
+            ["--encode", "linear", "--seed", "7"],
+            "--seed is not valid with --encode linear",
+        ),
+        (
+            ["--seed", "7"],
+            "--seed requires --encode",
+        ),
+    ],
+)
+def test_simulate_rejects_incomplete_or_inapplicable_encoder_overrides(
+    tmp_path: Path,
+    arguments: list[str],
+    expected: str,
+) -> None:
+    config = _write_config(tmp_path, tmp_path / "unused")
+
+    completed = _run_cli(
+        ["simulate", "--config", str(config), *arguments, "--json"],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 2
+    assert completed.stdout == ""
+    assert expected in completed.stderr
+    assert "Traceback" not in completed.stderr
 
 
 def test_known_failures_use_documented_exit_codes_without_tracebacks(tmp_path: Path) -> None:

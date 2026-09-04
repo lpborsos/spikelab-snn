@@ -21,7 +21,7 @@ from spikelab_snn.types import ResetMode
 
 
 def test_handwritten_toml_loads_complete_validated_configuration() -> None:
-    config = load_config(Path("examples/handwritten.toml"))
+    config = load_config(Path("examples/handwritten-reciprocal-latency.toml"))
 
     assert config.simulation.timesteps == 6
     np.testing.assert_array_equal(config.input.values, [2.0, 3.0])
@@ -40,7 +40,7 @@ def test_handwritten_toml_loads_complete_validated_configuration() -> None:
     assert config.network.reset_mode is ResetMode.HARD
     assert not config.network.weights.flags.writeable
 
-    assert config.output.directory == Path("artifacts/handwritten")
+    assert config.output.directory == Path("artifacts/handwritten-reciprocal-latency")
     assert config.output.save_json
     assert config.output.save_npz
     assert config.output.save_plots

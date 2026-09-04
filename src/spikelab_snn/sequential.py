@@ -32,7 +32,7 @@ class _Encoder(Protocol):
     def encode(self, values: ArrayLike, timesteps: int) -> SpikeArray: ...
 
 
-SampleEmitter = Callable[[Mapping[str, object]], None]
+SampleEmitter = Callable[[Mapping[str, object], SimulationResult], None]
 
 
 def iter_dataset_inputs(
@@ -117,7 +117,7 @@ def run_sequential_dataset(
             if artifact_run is not None:
                 report["artifact_paths"] = artifact_run.save_sample(sample_index, values, result)
                 artifact_run.append(report)
-            emit_sample(report)
+            emit_sample(report, result)
             samples_processed += 1
             aggregate_spikes += sum(cast(list[int], report["spike_counts"]))
             simulation_seconds += duration

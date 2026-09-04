@@ -49,11 +49,15 @@ Rate encoding uses an explicit seed or injected `numpy.random.Generator` and ret
 ```python
 from spikelab_snn.encoding import RateEncoder
 
-spikes = RateEncoder(seed=7).encode([0.4, 0.6], timesteps=10)
+spikes = RateEncoder(seed=7, max_expected_value=5.0).encode([2.0, 3.0], timesteps=10)
 print(spikes.shape)  # (10, 2)
 ```
 
-Inputs are normalized to `[0, 1]` by default. Supply `max_expected_value` for scaled inputs. Out-of-range probabilities raise `EncodingError` unless clipping is explicitly enabled with `clip=True`.
+Raw rate values are not restricted to `[0, 1]`. Without `max_expected_value`, values are treated
+directly as Bernoulli probabilities and must therefore lie in `[0, 1]`. Supplying
+`max_expected_value` maps arbitrary non-negative magnitudes to probabilities by
+`p = value / max_expected_value`. Probabilities outside `[0, 1]` raise `EncodingError` unless
+clipping is explicitly enabled with `clip=True`.
 
 Latency encoders deterministically emit at most one spike per input channel. The linear encoder accepts normalized values; the reciprocal encoder implements the explicit `ceil(scale / value) - 1` timing formula:
 
@@ -115,13 +119,18 @@ Load the same validated model from TOML without editing source code:
 ```python
 from spikelab_snn.config import load_config
 
-config = load_config("examples/handwritten.toml")
+config = load_config("examples/handwritten-reciprocal-latency.toml")
 print(config.simulation.timesteps)
 print(config.encoder.type)
 print(config.network.weights)
 ```
 
-`load_config` accepts the `simulation`, `input`, `encoder`, `network`, and `output` tables shown in [`examples/handwritten.toml`](examples/handwritten.toml). Encoder types are `rate`, `linear_latency`, and `reciprocal_latency`; each accepts only its own settings. Missing fields, unknown fields, invalid enum values, invalid arrays, malformed TOML, and file errors raise `ConfigurationError` with the configuration path and relevant field context. Loaded input and network arrays are owned, read-only `float64` values.
+`load_config` accepts the `simulation`, `input`, `encoder`, `network`, and `output` tables shown
+in the three `examples/handwritten-*.toml` configurations. Encoder types are `rate`,
+`linear_latency`, and `reciprocal_latency`; each accepts only its own settings. Missing fields,
+unknown fields, invalid enum values, invalid arrays, malformed TOML, and file errors raise
+`ConfigurationError` with the configuration path and relevant field context. Loaded input and
+network arrays are owned, read-only `float64` values.
 
 Serialize a completed result as human-readable metadata and lossless traces:
 
@@ -206,13 +215,48 @@ The installed `spikelab-snn` command and `python -m spikelab_snn` expose the sam
 
 ```bash
 spikelab-snn demo handwritten
+spikelab-snn demo handwritten --encode rate
 spikelab-snn encode rate --values 0.1 0.8 --timesteps 6 --seed 7
 spikelab-snn encode latency --method reciprocal --scale 6 --values 2 3 --timesteps 6
-spikelab-snn simulate --config examples/handwritten.toml
+spikelab-snn simulate --config examples/handwritten-rate.toml
+spikelab-snn simulate --config examples/handwritten-linear-latency.toml
+spikelab-snn simulate --config examples/handwritten-reciprocal-latency.toml
 spikelab-snn inspect --result <artifact-directory-printed-by-simulate>
 ```
 
-Add `--json` to any leaf command for machine-readable output. The handwritten demo runs without files or network access. `--output <directory>` saves its JSON and NPZ artifacts; select formats explicitly with `--save-json`, `--save-npz`, or `--save-csv`. Configured simulations use their `[output]` directory as a run-name template and accept `--csv` for additional trace CSV files. Each artifact-producing CLI invocation atomically allocates a sibling named `<epoch-nanoseconds>-<run-name>`, and the emitted artifact paths identify that directory.
+Successful commands use descriptive ASCII tables by default. Timeline tables transpose the
+time-major arrays for presentation only: each `S<sample>-T<timeline>` row shows one input value,
+its input spike timeline, the corresponding output timeline, spike count, and first-spike time.
+Single simulations place settings and full artifact paths in separate tables. Sequential human
+output streams every sample into one timeline table, lists artifact filenames only on the first
+row for each sample, and prints the artifact root once in the run summary. Add `--json` to any
+leaf command for undecorated machine-readable output.
+
+Both encoding families are available. The standalone `encode rate` and `encode latency` commands
+stop after producing input spike timelines. Simulation commands also accept
+`--encode rate|linear-latency|reciprocal-latency`; `temporal` is an alias for reciprocal latency.
+The override applies to the complete network simulation, including sequential datasets, reports,
+and serialized configuration metadata.
+
+Mode-specific options remain explicit: use `--seed`, `--max-expected-value`, and `--clip` for
+rate encoding; `--zero-policy` for linear latency; and `--scale`, `--out-of-range`, and
+`--non-positive` for reciprocal latency. Options without `--encode`, or options belonging to a
+different mode, are rejected. When a rate override has no command-line or configured seed, the
+CLI generates a 128-bit seed from operating-system entropy, reports it, and stores it in artifact
+metadata. Supplying that seed reproduces the same rate encoding. A reciprocal-latency override
+still requires `--scale` when the underlying configuration does not provide one.
+
+The handwritten command provides complete simulation presets: reciprocal latency (also selected
+by `temporal`) uses `[2,3]` with scale 6, while rate uses `[0.4,0.6]` with seed 7. Linear latency
+uses the normalized `[0.4,0.6]` values. Supplying only `--encode` is therefore sufficient for
+every handwritten encoder mode.
+
+The handwritten demo runs without files or network access. `--output <directory>` saves its JSON
+and NPZ artifacts; select formats explicitly with `--save-json`, `--save-npz`, or `--save-csv`.
+Configured simulations use their `[output]` directory as a run-name template and accept `--csv`
+for additional trace CSV files. Each artifact-producing CLI invocation atomically allocates a
+sibling named `<epoch-nanoseconds>-<run-name>`, and the emitted artifact paths identify that
+directory.
 
 Process independent static vectors sequentially by replacing the configured `[input].values` for one invocation:
 
@@ -232,16 +276,19 @@ Handled usage and configuration errors exit with status 2, simulation or validat
 
 ## Executable examples and benchmark
 
-Run all four examples from the repository root after installing the package:
+Run the checked-in examples from the repository root after installing the package:
 
 ```bash
-python -m spikelab_snn simulate --config examples/handwritten.toml
+python -m spikelab_snn simulate --config examples/handwritten-rate.toml
+python -m spikelab_snn simulate --config examples/handwritten-linear-latency.toml
+python -m spikelab_snn simulate --config examples/handwritten-reciprocal-latency.toml
 python examples/rate_encoding.py
 python examples/reset_comparison.py
 python examples/inhibitory_weight.py
 ```
 
-The examples cover the corrected reciprocal-latency simulation, seeded rate encoding of `[0.4, 0.6]`, hard versus soft reset, and a negative inhibitory weight. CI executes each command.
+The examples cover complete network simulations for all three encoders, standalone seeded rate
+encoding, hard versus soft reset, and a negative inhibitory weight. CI executes each command.
 
 Run the non-gating representative benchmark separately:
 
@@ -253,7 +300,9 @@ Its default workload uses 100 inputs, 100 outputs, 1,000 timesteps, five repeats
 
 ## Handwritten example
 
-[`examples/handwritten.toml`](examples/handwritten.toml) records the corrected two-input, two-neuron reference configuration. Reciprocal latency encoding maps values `[2, 3]` with `scale = 6` onto the time-major input spikes
+[`examples/handwritten-reciprocal-latency.toml`](examples/handwritten-reciprocal-latency.toml)
+records the corrected two-input, two-neuron reference configuration. Reciprocal latency encoding
+maps values `[2, 3]` with `scale = 6` onto the time-major input spikes
 
 ```text
 [[0, 0],

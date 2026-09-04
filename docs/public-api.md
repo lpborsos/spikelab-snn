@@ -146,7 +146,7 @@ A decoder reports the lowest-index winner deterministically and retains every ti
 ```python
 from spikelab_snn.config import SimulationConfig, load_config
 
-config: SimulationConfig = load_config("examples/handwritten.toml")
+config: SimulationConfig = load_config("examples/handwritten-reciprocal-latency.toml")
 print(config.as_dict())
 ```
 

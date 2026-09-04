@@ -1,0 +1,25 @@
+[simulation]
+timesteps = 6
+
+[input]
+values = [0.4, 0.6]
+
+[encoder]
+type = "linear_latency"
+zero_policy = "none"
+
+[network]
+weights = [
+  [0.5, 1.5],
+  [-1.0, 2.0],
+]
+threshold = [0.1, 0.5]
+beta = [0.5, 0.5]
+reset_mode = "hard"
+initial_membrane = [0.0, 0.0]
+
+[output]
+directory = "artifacts/handwritten-linear-latency"
+save_json = true
+save_npz = true
+save_plots = true

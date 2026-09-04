@@ -200,7 +200,7 @@ def test_loader_wraps_missing_artifact_errors_with_path_context(tmp_path: Path) 
 
 
 def _handwritten_result() -> tuple[SimulationConfig, SimulationResult]:
-    config = load_config("examples/handwritten.toml")
+    config = load_config("examples/handwritten-reciprocal-latency.toml")
     encoder = config.encoder
     assert isinstance(encoder, ReciprocalLatencyEncoderConfig)
     input_spikes = ReciprocalLatencyEncoder(

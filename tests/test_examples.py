@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -31,7 +33,7 @@ def test_handwritten_config_executes_complete_reference_example(tmp_path: Path) 
         "spikelab_snn",
         "simulate",
         "--config",
-        str(_REPOSITORY_ROOT / "examples" / "handwritten.toml"),
+        str(_REPOSITORY_ROOT / "examples" / "handwritten-reciprocal-latency.toml"),
         "--json",
         cwd=tmp_path,
     )
@@ -56,6 +58,49 @@ def test_handwritten_config_executes_complete_reference_example(tmp_path: Path) 
         [0, 0],
     ]
     assert report["spike_counts"] == [2, 1]
+
+
+@pytest.mark.parametrize(
+    ("filename", "encoder_type", "input_spikes", "spike_counts"),
+    [
+        (
+            "handwritten-rate.toml",
+            "rate",
+            [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]],
+            [5, 3],
+        ),
+        (
+            "handwritten-linear-latency.toml",
+            "linear_latency",
+            [[0, 0], [0, 0], [0, 1], [1, 0], [0, 0], [0, 0]],
+            [2, 1],
+        ),
+    ],
+)
+def test_additional_handwritten_encoder_configs_run_complete_network(
+    tmp_path: Path,
+    filename: str,
+    encoder_type: str,
+    input_spikes: list[list[int]],
+    spike_counts: list[int],
+) -> None:
+    completed = _run_python(
+        "-m",
+        "spikelab_snn",
+        "simulate",
+        "--config",
+        str(_REPOSITORY_ROOT / "examples" / filename),
+        "--json",
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    report = json.loads(completed.stdout)
+    assert report["encoder_type"] == encoder_type
+    assert report["input_spikes"] == input_spikes
+    assert report["output_shape"] == [6, 2]
+    assert report["spike_counts"] == spike_counts
 
 
 def test_sequential_config_executes_inline_dataset_example(tmp_path: Path) -> None:

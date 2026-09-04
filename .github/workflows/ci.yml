@@ -57,7 +57,9 @@ jobs:
 
       - name: Run examples
         run: |
-          python -m spikelab_snn simulate --config examples/handwritten.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-rate.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-linear-latency.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-reciprocal-latency.toml --json
           python examples/rate_encoding.py
           python examples/reset_comparison.py
           python examples/inhibitory_weight.py

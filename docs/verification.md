@@ -4,7 +4,10 @@ SpikeLab SNN verifies its own mathematical contract. [`math-spec.md`](math-spec.
 
 ## Golden handwritten example
 
-The golden case uses two input values, two output neurons, and six timesteps:
+The reciprocal-latency golden case uses two input values, two output neurons, and six timesteps.
+It is executable through `examples/handwritten-reciprocal-latency.toml`. The companion rate
+configuration deliberately uses raw values `[2, 3]` with `max_expected_value = 5` to demonstrate
+that rate inputs need not be normalized; the linear-latency configuration uses values `[0.4, 0.6]` because that encoder's input domain is `[0, 1]`:
 
 ```text
 values = [2, 3]
@@ -117,9 +120,17 @@ A passing comparison shows agreement only for the selected aligned traces. It do
 
 ## Reproducibility limits
 
-Rate encoding uses either an explicit seed or an injected local `numpy.random.Generator`. It never consumes NumPy's global random state. Deterministic encoders and the LIF simulation do not use randomness.
+Rate encoding uses an explicit seed or an injected local `numpy.random.Generator`; it never
+consumes NumPy's global random state. When a CLI rate override has neither a command-line seed nor
+an existing rate configuration seed, the CLI draws a 128-bit seed from operating-system entropy
+and constructs the local generator from it. The generated seed is printed and serialized before
+it is needed for replay. Deterministic encoders and the LIF simulation do not use randomness.
 
-The same SpikeLab SNN version, configuration, seed, Python version, NumPy version, and platform should reproduce the same output. Bit-for-bit reproducibility is not guaranteed across every future dependency version, CPU architecture, BLAS implementation, or operating system. Serialized metadata records the package version, configuration, seed, trace shapes, counts, and first-spike values needed to interpret a run.
+The same SpikeLab SNN version, configuration, seed, Python version, NumPy version, and platform
+should reproduce the same output. Bit-for-bit reproducibility is not guaranteed across every
+future NumPy random implementation, CPU architecture, BLAS implementation, or operating system.
+Serialized metadata records the package version, effective configuration, seed, trace shapes,
+counts, and first-spike values needed to interpret and replay a run.
 
 See [`limitations.md`](limitations.md) for the broader numerical and model-scope limits.
 
