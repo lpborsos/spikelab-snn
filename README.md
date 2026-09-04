@@ -246,6 +246,9 @@ CLI generates a 128-bit seed from operating-system entropy, reports it, and stor
 metadata. Supplying that seed reproduces the same rate encoding. A reciprocal-latency override
 still requires `--scale` when the underlying configuration does not provide one.
 
+Rate simulation settings tables show the effective `Max expected value`, including values loaded
+from configuration or supplied through `--max-expected-value`.
+
 The handwritten command provides complete simulation presets: reciprocal latency (also selected
 by `temporal`) uses `[2,3]` with scale 6, while rate uses `[0.4,0.6]` with seed 7. Linear latency
 uses the normalized `[0.4,0.6]` values. Supplying only `--encode` is therefore sufficient for

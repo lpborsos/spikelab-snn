@@ -611,7 +611,7 @@ def _simulation_report(
     counts = SpikeCountDecoder().decode(result.output_spikes)
     first_spikes = FirstSpikeDecoder().decode(result.output_spikes)
     network = config.network
-    return {
+    report: dict[str, object] = {
         "encoder_type": config.encoder.type.value,
         "raw_input_values": config.input.values.tolist(),
         "input_shape": list(result.input_spikes.shape),
@@ -633,6 +633,9 @@ def _simulation_report(
         "package_version": __version__,
         "seed": _config_seed(config),
     }
+    if isinstance(config.encoder, RateEncoderConfig):
+        report["max_expected_value"] = config.encoder.max_expected_value
+    return report
 
 
 def _reset_convention(reset_mode: ResetMode) -> str:
@@ -745,6 +748,11 @@ def _emit_simulation_report(
     _print_metadata_table(
         (
             ("Encoder", _encoder_label(report["encoder_type"])),
+            *(
+                (("Max expected value", report["max_expected_value"]),)
+                if "max_expected_value" in report
+                else ()
+            ),
             ("Input shape", report["input_shape"]),
             ("Output shape", report["output_shape"]),
             ("Network", _network_label(report["network_dimensions"])),

@@ -814,6 +814,18 @@ simulating, reporting, or persisting any sample.
 - valid datasets preserve source order and one continuous encoder random stream;
 - failures retain the established configuration or encoding exit code and diagnostic.
 
+### FR-066 — Effective rate settings visibility
+
+Expose the effective rate normalization maximum alongside the other human-readable simulation
+settings.
+
+**Acceptance criteria:**
+
+- rate simulation JSON reports include `max_expected_value`;
+- human rate simulation settings tables include `Max expected value`;
+- configured and command-line-overridden maxima report the effective numeric value;
+- non-rate settings tables do not show an inapplicable rate field.
+
 ### FR-070 — Raster visualization
 
 Plot input and output spike trains.
@@ -1749,6 +1761,16 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 **Dependencies:** SPL-046, SPL-047\
 **Acceptance:** FR-065.
 
+#### SPL-049 — Effective rate settings visibility
+
+**Deliverables:**
+
+- effective maximum in rate simulation reports and human settings tables;
+- CLI regression coverage and command-line documentation.
+
+**Dependencies:** SPL-046, SPL-047\
+**Acceptance:** FR-066.
+
 ______________________________________________________________________
 
 ## 23. Requirements Traceability Matrix
@@ -1774,6 +1796,7 @@ ______________________________________________________________________
 | FR-063      | SPL-046         | Encoder override CLI tests      |
 | FR-064      | SPL-047         | Seed replay and example tests   |
 | FR-065      | SPL-048         | Atomic rejection CLI tests      |
+| FR-066      | SPL-049         | Rate settings CLI tests         |
 | FR-070      | SPL-034         | Headless raster render test     |
 | FR-071      | SPL-034         | Headless membrane render test   |
 | FR-080      | SPL-040         | CI executes examples            |

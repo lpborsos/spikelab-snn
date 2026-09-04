@@ -23,6 +23,8 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 - Handwritten and configured single or sequential simulations now accept runtime encoder
   overrides, including a `temporal` alias for reciprocal latency, while retaining explicit
   mode-specific validation and effective-configuration artifact metadata.
+- Rate simulation reports and human settings tables now include the effective maximum expected
+  value used to normalize inputs.
 - Sequential datasets now validate and encode the complete input source before simulation,
   reporting, or artifact allocation, preventing partial results when a later vector is invalid.
 - Rate simulation overrides now generate and report a reproducible seed when one is omitted, and

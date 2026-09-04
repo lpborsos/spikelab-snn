@@ -165,6 +165,25 @@ def test_handwritten_demo_human_output_uses_descriptive_timeline_tables(
     ) in completed.stdout
     assert "| Reset           | Hard: firing neurons reset to zero   " in completed.stdout
     assert "| Update          | U_pre[t] = beta * U_post[t-1] + I[t] " in completed.stdout
+    assert "Max expected value" not in completed.stdout
+
+
+def test_rate_simulation_settings_report_max_expected_value(tmp_path: Path) -> None:
+    completed = _run_cli(
+        [
+            "simulate",
+            "--encode",
+            "rate",
+            "--config",
+            str(_REPOSITORY_ROOT / "examples" / "handwritten-rate.toml"),
+        ],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    assert "| Encoder            | Rate" in completed.stdout
+    assert "| Max expected value | 5" in completed.stdout
 
 
 def test_handwritten_demo_optionally_saves_each_trace_format(tmp_path: Path) -> None:
@@ -370,6 +389,7 @@ def test_simulate_encoder_override_drives_output_and_serialized_metadata(
     report = json.loads(completed.stdout)
     assert report["encoder_type"] == "rate"
     assert report["seed"] == 11
+    assert report["max_expected_value"] == 3.0
     assert report["input_shape"] == [6, 2]
     assert report["output_shape"] == [6, 2]
     summary_path = next(
