@@ -27,13 +27,13 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 : Represents magnitude through spike timing. Each input feature emits at most one spike in the configured timeline.
 
 **Linear latency encoding**
-: Maps normalized values in `[0, 1]` linearly onto timestep indices. Larger positive values spike earlier.
+: Normalizes raw values using explicit expected bounds (default `[0, 1]`), then maps them linearly onto timestep indices. Larger values above the minimum never spike later. Values outside the inclusive range are errors; there is no observed-data auto-ranging or clipping.
 
 **Reciprocal latency encoding**
 : Computes a candidate timestep as `ceil(scale / value) - 1` for a strictly positive value. Policies define how non-positive values and candidates outside the timeline are handled.
 
 **Zero policy**
-: The explicit linear-latency behavior for zero input: no spike or a spike at the last timestep.
+: The explicit linear-latency behavior for normalized zero, the raw minimum expected value: no spike (the default) or a spike at the last timestep.
 
 **Non-positive policy**
 : The explicit reciprocal-latency behavior for zero or negative input: no spike or an error.

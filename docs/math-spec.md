@@ -110,20 +110,25 @@ The comparison is strictly `<`. Encoders never read or modify NumPy's global ran
 
 ## Linear latency encoding
 
-Inputs must be finite and normalized to `[0, 1]`. For each positive input:
+Inputs are finite raw values in the inclusive configured range `[min_expected_value, max_expected_value]`, which defaults to `[0.0, 1.0]`. Both bounds must be finite real numbers, not booleans, with `min_expected_value < max_expected_value` and a finite representable difference.
+
+Normalize each input using the configured bounds, then compute the timestep for each positive normalized value:
 
 ```text
-spike_index[i] = floor(((1 - v[i]) * (T - 1)) + 0.5)
+u[i] = (v[i] - min_expected_value) / (max_expected_value - min_expected_value)
+spike_index[i] = floor(((1 - u[i]) * (T - 1)) + 0.5)
 ```
 
-This is explicit round-half-up behavior. Larger values never spike later than smaller positive values; `v = 1` spikes at index `0`. Each positive channel emits exactly one spike.
+This is explicit round-half-up behavior. Larger values never spike later than smaller values above the minimum; the raw maximum spikes at index `0`. Each channel above the minimum emits exactly one spike.
 
-Zero handling is explicit:
+Zero handling refers to normalized zero (`u = 0`), the raw minimum, not necessarily raw `0`:
 
 - `zero_policy="none"` is the default and emits no spike.
 - `zero_policy="last"` emits one spike at index `T - 1`.
 
-Values outside `[0, 1]` are errors; this encoder has no implicit clipping mode.
+Non-finite inputs and values outside the configured range raise `EncodingError`. Invalid configuration bounds raise `ConfigurationError`. There is no clipping or observed-data auto-ranging; the default range preserves normalized-input behavior.
+
+For raw `v = [2, 3]`, range `[0, 5]`, and `T = 6`, normalization gives `[0.4, 0.6]` and spike indices `[3, 2]`, or one-based steps `[4, 3]`. With `zero_policy="last"`, the raw minimum spikes at index `5`.
 
 ## Reciprocal latency encoding
 

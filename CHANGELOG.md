@@ -7,6 +7,7 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 ### Added
 
 - Time-major rate, linear-latency, and reciprocal-latency spike encoders with deterministic local random-number generation.
+- Linear-latency encoding accepts explicit minimum and maximum expected values through Python, TOML, and CLI arguments, normalizes raw inputs against that fixed range, and records both bounds in simulation metadata. The handwritten linear example now uses raw `[2, 3]` with range `[0, 5]`.
 - Dense weighted projection and vectorized discrete leaky integrate-and-fire simulation with hard and soft reset modes.
 - Immutable simulation traces, spike-count and first-spike decoders, TOML configuration, JSON/NPZ/CSV serialization, and a command-line interface.
 - Headless spike-train and membrane-potential visualization through the optional `viz` dependency group.

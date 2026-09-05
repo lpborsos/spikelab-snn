@@ -24,15 +24,23 @@ print(encoder.max_expected_value, encoder.clip)
 
 Pass `rng=numpy.random.default_rng(...)` instead of `seed` to inject a local generator. Exactly one is required.
 
-### Linear latency and its zero policy
+### Linear latency, expected range, and zero policy
 
 ```python
 from spikelab_snn.encoding import LinearLatencyEncoder, ZeroPolicy
 
-encoder = LinearLatencyEncoder(zero_policy=ZeroPolicy.LAST)
-spikes = encoder.encode([0.0, 0.5, 1.0], timesteps=5)
-print(encoder.zero_policy)
+encoder = LinearLatencyEncoder(
+    min_expected_value=0.0,
+    max_expected_value=5.0,
+    zero_policy=ZeroPolicy.LAST,
+)
+spikes = encoder.encode([2.0, 3.0], timesteps=6)
+print(encoder.min_expected_value, encoder.max_expected_value, encoder.zero_policy)
 ```
+
+The bounds and policy are read-only properties. Bounds default to `0.0` and `1.0`; existing normalized inputs need no changes. Both bounds must be finite real non-boolean values with `min_expected_value < max_expected_value` and a finite representable width. Raw inputs must be finite and inside that inclusive range or `encode` raises `EncodingError`; no clipping or observed-data auto-ranging occurs.
+
+Normalization is `(value - min_expected_value) / (max_expected_value - min_expected_value)`. The example spikes at zero-based indices `[3, 2]`, or one-based steps `[4, 3]`. `zero_policy` acts on normalized zero, the raw minimum: `"none"` (the default) emits no spike there, while `"last"` emits one at the final timestep.
 
 ### Reciprocal latency and its policies
 
@@ -170,7 +178,9 @@ from spikelab_snn.config import (
 )
 
 rate = RateEncoderConfig(seed=7)
-linear = LinearLatencyEncoderConfig(zero_policy="none")
+linear = LinearLatencyEncoderConfig(
+    min_expected_value=0.0, max_expected_value=5.0, zero_policy="last"
+)
 reciprocal = ReciprocalLatencyEncoderConfig(scale=6)
 selected: EncoderConfig = reciprocal
 assert selected.type is EncoderType.RECIPROCAL_LATENCY
@@ -190,6 +200,8 @@ constructed = SimulationConfig(
 ```
 
 `RateEncoderConfig`, `LinearLatencyEncoderConfig`, and `ReciprocalLatencyEncoderConfig` are the members of the `EncoderConfig` type alias. `EncoderType` is set from the selected configuration class rather than passed by the caller.
+
+`LinearLatencyEncoderConfig` uses the same range defaults and normalized-zero policy as the encoder. Invalid bounds raise `ConfigurationError`. `SimulationConfig.as_dict()` includes both encoder bounds, including defaults; simulation artifacts retain the effective bounds for reproducibility.
 
 ## Serialization
 

@@ -6,8 +6,9 @@ SpikeLab SNN verifies its own mathematical contract. [`math-spec.md`](math-spec.
 
 The reciprocal-latency golden case uses two input values, two output neurons, and six timesteps.
 It is executable through `examples/handwritten-reciprocal-latency.toml`. The companion rate
-configuration deliberately uses raw values `[2, 3]` with `max_expected_value = 5` to demonstrate
-that rate inputs need not be normalized; the linear-latency configuration uses values `[0.4, 0.6]` because that encoder's input domain is `[0, 1]`:
+configuration uses raw values `[2, 3]` with `max_expected_value = 5`. The linear-latency
+configuration uses the same raw values with expected range `[0, 5]` and `zero_policy="last"`;
+neither requires callers to pre-normalize inputs. The reciprocal golden case is:
 
 ```text
 values = [2, 3]
@@ -63,27 +64,36 @@ The output spike counts are `[2, 1]`. [`tests/golden/test_handwritten.py`](../te
 
 The source notes used a different leak placement and contained a weight-orientation ambiguity. The implemented example follows the PRD correction: weights are `(output_neurons, input_features)`, current is `W @ X[t]`, and leak acts on the previous post-reset membrane before current integration.
 
+### Linear-latency companion
+
+For `examples/handwritten-linear-latency.toml`, the configured bounds normalize `[2, 3]` to
+`[0.4, 0.6]`. At `T = 6`, round-half-up gives zero-based spike indices `[3, 2]`, or one-based
+steps `[4, 3]`. These are the same input spikes as the previous normalized configuration, so
+the network traces are unchanged. `zero_policy="last"` acts on the raw minimum `0`, which is
+absent from this input. Non-finite values and values outside `[0, 5]` are errors, not candidates
+for clipping or observed-data auto-ranging.
+
 ## Tests mapped to equations and contracts
 
-| Mathematical rule or public contract                                                 | Primary evidence                                                                      |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| Time-major boolean spike arrays and boundary normalization                           | `tests/test_core.py`, `tests/test_rate_encoding.py`, `tests/test_latency_encoding.py` |
-| Rate probability scaling, explicit clipping, and local seeded randomness             | `tests/test_rate_encoding.py`                                                         |
-| Linear latency timing and zero policy                                                | `tests/test_latency_encoding.py`                                                      |
-| Reciprocal `ceil(scale / value) - 1` timing and range policies                       | `tests/test_latency_encoding.py`                                                      |
-| Weight shape `(N_out, N_in)` and `I[t] = W @ X[t]`                                   | `tests/test_dense_projection.py`, `tests/golden/test_handwritten.py`                  |
-| `U_pre[t] = beta * U_post[t-1] + I[t]`                                               | `tests/test_lif.py`, `tests/test_simulation.py`, `tests/golden/test_handwritten.py`   |
-| Inclusive threshold comparison `U_pre[t] >= theta`                                   | `tests/test_lif.py`                                                                   |
-| Hard reset to zero                                                                   | `tests/test_lif.py`, `tests/test_simulation.py`                                       |
-| Soft reset subtracting one threshold                                                 | `tests/test_lif.py`, `tests/test_simulation.py`                                       |
-| Caller-owned arrays remain unchanged; stored arrays are owned and read-only          | `tests/test_core.py`, `tests/test_dense_projection.py`, `tests/test_simulation.py`    |
-| Spike-count and first-spike tie semantics                                            | `tests/test_decoding.py`                                                              |
-| TOML schema and field-level validation                                               | `tests/test_config.py`                                                                |
-| Lossless NPZ round trip, JSON metadata, CSV convenience export, and overwrite policy | `tests/test_serialization.py`                                                         |
-| CLI commands, JSON output, and exit-code mapping                                     | `tests/test_cli.py`                                                                   |
-| Headless plotting and optional dependency boundary                                   | `tests/test_visualization.py`                                                         |
-| Executable repository examples                                                       | `tests/test_examples.py`                                                              |
-| Convention-aligned dense LIF traces against optional snnTorch                        | `tests/reference/test_snntorch_lif.py`                                                |
+| Mathematical rule or public contract                                                          | Primary evidence                                                                      |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Time-major boolean spike arrays and boundary normalization                                    | `tests/test_core.py`, `tests/test_rate_encoding.py`, `tests/test_latency_encoding.py` |
+| Rate probability scaling, explicit clipping, and local seeded randomness                      | `tests/test_rate_encoding.py`                                                         |
+| Linear latency range normalization, strict bounds, half-up timing, and normalized-zero policy | `tests/test_latency_encoding.py`, `tests/test_config.py`                              |
+| Reciprocal `ceil(scale / value) - 1` timing and range policies                                | `tests/test_latency_encoding.py`                                                      |
+| Weight shape `(N_out, N_in)` and `I[t] = W @ X[t]`                                            | `tests/test_dense_projection.py`, `tests/golden/test_handwritten.py`                  |
+| `U_pre[t] = beta * U_post[t-1] + I[t]`                                                        | `tests/test_lif.py`, `tests/test_simulation.py`, `tests/golden/test_handwritten.py`   |
+| Inclusive threshold comparison `U_pre[t] >= theta`                                            | `tests/test_lif.py`                                                                   |
+| Hard reset to zero                                                                            | `tests/test_lif.py`, `tests/test_simulation.py`                                       |
+| Soft reset subtracting one threshold                                                          | `tests/test_lif.py`, `tests/test_simulation.py`                                       |
+| Caller-owned arrays remain unchanged; stored arrays are owned and read-only                   | `tests/test_core.py`, `tests/test_dense_projection.py`, `tests/test_simulation.py`    |
+| Spike-count and first-spike tie semantics                                                     | `tests/test_decoding.py`                                                              |
+| TOML schema and field-level validation                                                        | `tests/test_config.py`                                                                |
+| Lossless NPZ round trip, JSON metadata, CSV convenience export, and overwrite policy          | `tests/test_serialization.py`                                                         |
+| CLI commands, JSON output, and exit-code mapping                                              | `tests/test_cli.py`                                                                   |
+| Headless plotting and optional dependency boundary                                            | `tests/test_visualization.py`                                                         |
+| Executable repository examples                                                                | `tests/test_examples.py`                                                              |
+| Convention-aligned dense LIF traces against optional snnTorch                                 | `tests/reference/test_snntorch_lif.py`                                                |
 
 The focused golden test is useful for diagnosing numerical drift. The complete non-reference suite also defends validation, immutability, serialization, CLI, and packaging-facing behavior that a single numerical example cannot cover.
 

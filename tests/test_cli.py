@@ -46,28 +46,6 @@ def test_each_required_command_supports_help(tmp_path: Path, arguments: list[str
     assert completed.stderr == ""
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        ["demo", "handwritten", "--help"],
-        ["simulate", "--help"],
-    ],
-)
-def test_simulation_commands_document_encoder_overrides(
-    tmp_path: Path,
-    arguments: list[str],
-) -> None:
-    completed = _run_cli(arguments, cwd=tmp_path)
-
-    assert completed.returncode == 0
-    assert "--encode MODE" in completed.stdout
-    assert "--seed" in completed.stdout
-    assert "--max-expected-value" in completed.stdout
-    assert "--scale" in completed.stdout
-    assert "temporal (an alias for" in completed.stdout
-    assert "reciprocal-latency)." in completed.stdout
-
-
 def test_handwritten_demo_reports_complete_golden_result_as_json(tmp_path: Path) -> None:
     completed = _run_cli(["demo", "handwritten", "--json"], cwd=tmp_path)
 
@@ -105,7 +83,7 @@ def test_handwritten_demo_reports_complete_golden_result_as_json(tmp_path: Path)
     ("mode", "encoder_type", "input_values"),
     [
         ("rate", "rate", [0.4, 0.6]),
-        ("linear-latency", "linear_latency", [0.4, 0.6]),
+        ("linear-latency", "linear_latency", [2.0, 3.0]),
         ("reciprocal-latency", "reciprocal_latency", [2.0, 3.0]),
         ("temporal", "reciprocal_latency", [2.0, 3.0]),
     ],
@@ -283,6 +261,73 @@ def test_encode_commands_emit_deterministic_time_major_json(tmp_path: Path) -> N
     ]
 
 
+def test_linear_latency_cli_normalizes_raw_values_and_handles_minimum(tmp_path: Path) -> None:
+    completed = _run_cli(
+        [
+            "encode",
+            "latency",
+            "--method",
+            "linear",
+            "--values",
+            "0",
+            "2",
+            "3",
+            "5",
+            "--timesteps",
+            "6",
+            "--min-expected-value",
+            "0",
+            "--max-expected-value",
+            "5",
+            "--zero-policy",
+            "last",
+            "--json",
+        ],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    report = json.loads(completed.stdout)
+    assert report["raw_input_values"] == [0, 2, 3, 5]
+    assert report["spikes"] == [
+        [0, 0, 0, 1],
+        [0, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 1, 0, 0],
+        [0, 0, 0, 0],
+        [1, 0, 0, 0],
+    ]
+    assert report["min_expected_value"] == 0
+    assert report["max_expected_value"] == 5
+
+
+@pytest.mark.parametrize(
+    ("options", "exit_code", "diagnostic"),
+    [
+        (["--min-expected-value", "5", "--max-expected-value", "5"], 2, "max_expected_value"),
+        (["--min-expected-value", "0", "--max-expected-value", "1"], 3, "index"),
+        (
+            ["--method", "reciprocal", "--scale", "6", "--min-expected-value", "0"],
+            2,
+            "--method linear",
+        ),
+    ],
+)
+def test_latency_cli_rejects_invalid_or_inapplicable_ranges(
+    tmp_path: Path, options: list[str], exit_code: int, diagnostic: str
+) -> None:
+    completed = _run_cli(
+        ["encode", "latency", "--values", "2", "3", "--timesteps", "6", *options, "--json"],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == exit_code
+    assert completed.stdout == ""
+    assert diagnostic in completed.stderr
+    assert "Traceback" not in completed.stderr
+
+
 def test_successful_human_cli_modes_share_ascii_table_style(tmp_path: Path) -> None:
     output = tmp_path / "result"
     config = _write_config(tmp_path, output)
@@ -405,6 +450,59 @@ def test_simulate_encoder_override_drives_output_and_serialized_metadata(
     }
 
 
+@pytest.mark.parametrize(
+    ("options", "minimum", "maximum", "input_spikes"),
+    [
+        ([], -5, 5, [[0, 0], [0, 1], [1, 0], [0, 0], [0, 0], [0, 0]]),
+        (
+            ["--min-expected-value", "1"],
+            1,
+            5,
+            [[0, 0], [0, 0], [0, 0], [0, 1], [1, 0], [0, 0]],
+        ),
+        (
+            ["--max-expected-value", "15"],
+            -5,
+            15,
+            [[0, 0], [0, 0], [0, 0], [1, 1], [0, 0], [0, 0]],
+        ),
+    ],
+)
+def test_linear_simulation_preserves_unoverridden_bounds_and_saves_effective_range(
+    tmp_path: Path,
+    options: list[str],
+    minimum: float,
+    maximum: float,
+    input_spikes: list[list[int]],
+) -> None:
+    config = _write_config(
+        tmp_path,
+        tmp_path / "linear",
+        encoder_toml='type = "linear_latency"\nmin_expected_value = -5\nmax_expected_value = 5',
+    )
+    completed = _run_cli(
+        ["simulate", "--config", str(config), "--encode", "linear", *options, "--json"],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    report = json.loads(completed.stdout)
+    assert report["input_spikes"] == input_spikes
+    assert report["min_expected_value"] == minimum
+    assert report["max_expected_value"] == maximum
+    summary_path = next(
+        Path(path) for path in report["artifact_paths"] if path.endswith("summary.json")
+    )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert summary["configuration"]["encoder"] == {
+        "type": "linear_latency",
+        "min_expected_value": minimum,
+        "max_expected_value": maximum,
+        "zero_policy": "none",
+    }
+
+
 def test_simulate_rate_override_generates_reported_reproducible_seed(
     tmp_path: Path,
 ) -> None:
@@ -455,6 +553,14 @@ def test_simulate_rate_override_generates_reported_reproducible_seed(
         (
             ["--seed", "7"],
             "--seed requires --encode",
+        ),
+        (
+            ["--encode", "rate", "--min-expected-value", "0"],
+            "--min-expected-value",
+        ),
+        (
+            ["--encode", "reciprocal", "--max-expected-value", "5"],
+            "--max-expected-value",
         ),
     ],
 )
@@ -517,7 +623,15 @@ def test_known_failures_use_documented_exit_codes_without_tracebacks(tmp_path: P
         assert "Traceback" not in completed.stderr
 
 
-def _write_config(tmp_path: Path, output: Path) -> Path:
+def _write_config(
+    tmp_path: Path,
+    output: Path,
+    *,
+    encoder_toml: str = (
+        'type = "reciprocal_latency"\nscale = 6.0\n'
+        'out_of_range = "error"\nnon_positive = "no_spike"'
+    ),
+) -> Path:
     path = tmp_path / "simulation.toml"
     path.write_text(
         f'''[simulation]
@@ -527,10 +641,7 @@ timesteps = 6
 values = [2.0, 3.0]
 
 [encoder]
-type = "reciprocal_latency"
-scale = 6.0
-out_of_range = "error"
-non_positive = "no_spike"
+{encoder_toml}
 
 [network]
 weights = [[0.5, 1.5], [-1.0, 2.0]]

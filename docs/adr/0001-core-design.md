@@ -44,6 +44,20 @@ Build the simulator as a typed NumPy package with these contracts:
 
 The normative equations and edge policies live in `docs/math-spec.md`. Module boundaries and dependency direction live in `docs/architecture.md`.
 
+### Explicit linear-latency range extension
+
+SPL-047 extends the SPL-012 / FR-011 linear-latency contract with configured
+`min_expected_value` and `max_expected_value` bounds, defaulting to `[0.0, 1.0]`.
+Finite raw inputs are normalized against that inclusive range before the existing half-up
+timing formula. Bounds must be finite real non-boolean values with a positive finite width.
+The zero policy applies to the raw minimum, where the normalized value is zero.
+
+The range is configuration, not a statistic inferred from the observed input. Auto-ranging
+would make a channel's spike time depend on other supplied values; clipping would conceal
+domain errors. Both are excluded. Python, TOML, CLI overrides, and serialized metadata share
+the same explicit bounds. Existing normalized callers keep their behavior without migration,
+and simulation update ordering and dependencies are unchanged.
+
 ## Architecture
 
 ```text

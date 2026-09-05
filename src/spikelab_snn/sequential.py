@@ -323,7 +323,11 @@ def _dataset_encoder(config: SimulationConfig) -> _Encoder:
             clip=encoder.clip,
         )
     if isinstance(encoder, LinearLatencyEncoderConfig):
-        return LinearLatencyEncoder(zero_policy=encoder.zero_policy)
+        return LinearLatencyEncoder(
+            min_expected_value=encoder.min_expected_value,
+            max_expected_value=encoder.max_expected_value,
+            zero_policy=encoder.zero_policy,
+        )
     assert isinstance(encoder, ReciprocalLatencyEncoderConfig)
     return ReciprocalLatencyEncoder(
         scale=encoder.scale,

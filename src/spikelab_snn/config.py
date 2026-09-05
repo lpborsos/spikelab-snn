@@ -17,7 +17,11 @@ from spikelab_snn.encoding.latency import NonPositivePolicy, OutOfRangePolicy, Z
 from spikelab_snn.exceptions import ConfigurationError, SpikeLabSNNError
 from spikelab_snn.network import DenseLIFNetwork
 from spikelab_snn.types import NDArrayFloat
-from spikelab_snn.validation import as_float_array, validate_timesteps
+from spikelab_snn.validation import (
+    as_float_array,
+    validate_expected_range,
+    validate_timesteps,
+)
 
 EnumT = TypeVar("EnumT", bound=StrEnum)
 
@@ -81,9 +85,14 @@ class LinearLatencyEncoderConfig:
     """Validated settings for linear latency encoding."""
 
     zero_policy: ZeroPolicy = ZeroPolicy.NONE
+    min_expected_value: float = 0.0
+    max_expected_value: float = 1.0
     type: EncoderType = field(default=EncoderType.LINEAR_LATENCY, init=False)
 
     def __post_init__(self) -> None:
+        lower, upper = validate_expected_range(self.min_expected_value, self.max_expected_value)
+        object.__setattr__(self, "min_expected_value", lower)
+        object.__setattr__(self, "max_expected_value", upper)
         object.__setattr__(
             self,
             "zero_policy",
@@ -166,7 +175,13 @@ class SimulationConfig:
                 }
             )
         elif isinstance(self.encoder, LinearLatencyEncoderConfig):
-            encoder["zero_policy"] = self.encoder.zero_policy.value
+            encoder.update(
+                {
+                    "zero_policy": self.encoder.zero_policy.value,
+                    "min_expected_value": self.encoder.min_expected_value,
+                    "max_expected_value": self.encoder.max_expected_value,
+                }
+            )
         else:
             encoder.update(
                 {
@@ -260,11 +275,14 @@ def _encoder_config(table: dict[str, object]) -> EncoderConfig:
             clip=table.get("clip", False),
         )
     if encoder_type is EncoderType.LINEAR_LATENCY:
-        _reject_unknown(table, {"type", "zero_policy"}, "encoder")
+        allowed = {"type", "zero_policy", "min_expected_value", "max_expected_value"}
+        _reject_unknown(table, allowed, "encoder")
         return _with_field_context(
-            "encoder.zero_policy",
+            "encoder",
             LinearLatencyEncoderConfig,
             zero_policy=table.get("zero_policy", ZeroPolicy.NONE),
+            min_expected_value=table.get("min_expected_value", 0.0),
+            max_expected_value=table.get("max_expected_value", 1.0),
         )
 
     _reject_unknown(table, {"type", "scale", "out_of_range", "non_positive"}, "encoder")

@@ -10,13 +10,17 @@ import numpy as np
 
 from spikelab_snn.exceptions import ConfigurationError, EncodingError
 from spikelab_snn.types import ArrayLike, SpikeArray
-from spikelab_snn.validation import as_float_array, validate_timesteps
+from spikelab_snn.validation import (
+    as_float_array,
+    validate_expected_range,
+    validate_timesteps,
+)
 
 PolicyT = TypeVar("PolicyT", bound=StrEnum)
 
 
 class ZeroPolicy(StrEnum):
-    """Behavior for zero-valued inputs in linear latency encoding."""
+    """Behavior for normalized zero (the raw minimum) in linear latency encoding."""
 
     NONE = "none"
     LAST = "last"
@@ -58,19 +62,40 @@ def _values_vector(values: ArrayLike) -> np.ndarray[tuple[int], np.dtype[np.floa
 
 
 class LinearLatencyEncoder:
-    """Encode normalized values using deterministic linear spike timing."""
+    """Normalize a declared raw range and encode deterministic linear spike timing."""
 
+    _min_expected_value: float
+    _max_expected_value: float
     _zero_policy: ZeroPolicy
 
-    __slots__ = ("_zero_policy",)
+    __slots__ = ("_max_expected_value", "_min_expected_value", "_zero_policy")
 
-    def __init__(self, *, zero_policy: ZeroPolicy | str = ZeroPolicy.NONE) -> None:
-        """Configure whether zero emits no spike or spikes at the final timestep."""
+    def __init__(
+        self,
+        *,
+        min_expected_value: float = 0.0,
+        max_expected_value: float = 1.0,
+        zero_policy: ZeroPolicy | str = ZeroPolicy.NONE,
+    ) -> None:
+        """Configure the raw range and whether its minimum emits a final spike."""
+        self._min_expected_value, self._max_expected_value = validate_expected_range(
+            min_expected_value, max_expected_value
+        )
         self._zero_policy = _policy_value(zero_policy, ZeroPolicy, name="zero_policy")
 
     @property
+    def min_expected_value(self) -> float:
+        """Return the inclusive raw minimum mapped to normalized zero."""
+        return self._min_expected_value
+
+    @property
+    def max_expected_value(self) -> float:
+        """Return the inclusive raw maximum mapped to normalized one."""
+        return self._max_expected_value
+
+    @property
     def zero_policy(self) -> ZeroPolicy:
-        """Return the configured zero-input behavior."""
+        """Return the configured behavior for the raw minimum."""
         return self._zero_policy
 
     def encode(self, values: ArrayLike, timesteps: int) -> SpikeArray:
@@ -78,16 +103,20 @@ class LinearLatencyEncoder:
         timestep_count = validate_timesteps(timesteps)
         normalized = _values_vector(values)
 
-        invalid = (normalized < 0.0) | (normalized > 1.0)
+        invalid = (normalized < self._min_expected_value) | (normalized > self._max_expected_value)
         if np.any(invalid):
             index = int(np.flatnonzero(invalid)[0])
             raise EncodingError(
-                "linear latency values must be between 0 and 1; "
+                f"linear latency values must be between {self._min_expected_value:g} "
+                f"and {self._max_expected_value:g}; "
                 f"got {normalized[index]} at index {index}"
             )
 
+        positive = normalized > self._min_expected_value
+        normalized -= self._min_expected_value
+        normalized /= self._max_expected_value - self._min_expected_value
+
         spikes = np.zeros((timestep_count, normalized.size), dtype=np.bool_)
-        positive = normalized > 0.0
         positive_channels = np.flatnonzero(positive)
         if positive_channels.size:
             spike_indices = np.floor(
@@ -96,7 +125,7 @@ class LinearLatencyEncoder:
             spikes[spike_indices, positive_channels] = True
 
         if self._zero_policy is ZeroPolicy.LAST:
-            spikes[-1, normalized == 0.0] = True
+            spikes[-1, ~positive] = True
         return spikes
 
 

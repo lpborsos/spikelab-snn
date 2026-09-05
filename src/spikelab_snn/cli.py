@@ -104,10 +104,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     latency.add_argument("--scale", type=float, help="Positive reciprocal-latency scale.")
     latency.add_argument(
+        "--min-expected-value",
+        type=float,
+        help="Linear-latency input range minimum (default: 0).",
+    )
+    latency.add_argument(
+        "--max-expected-value",
+        type=float,
+        help="Linear-latency input range maximum (default: 1).",
+    )
+    latency.add_argument(
         "--zero-policy",
         choices=tuple(policy.value for policy in ZeroPolicy),
         default=ZeroPolicy.NONE.value,
-        help="Linear-latency behavior for zero-valued inputs.",
+        help="Linear-latency behavior at the input range minimum (normalized zero).",
     )
     latency.add_argument(
         "--out-of-range",
@@ -199,9 +209,14 @@ def _add_simulation_encoder_arguments(parser: argparse.ArgumentParser) -> None:
         help="Local rate RNG seed; generated and reported when omitted.",
     )
     parser.add_argument(
+        "--min-expected-value",
+        type=float,
+        help="Explicit linear-latency input range minimum.",
+    )
+    parser.add_argument(
         "--max-expected-value",
         type=float,
-        help="Explicit rate-encoding normalization maximum.",
+        help="Explicit rate normalization maximum or linear-latency input range maximum.",
     )
     parser.add_argument(
         "--clip",
@@ -213,7 +228,7 @@ def _add_simulation_encoder_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--zero-policy",
         choices=tuple(policy.value for policy in ZeroPolicy),
-        help="Zero-valued input policy for linear latency encoding.",
+        help="Input range minimum (normalized zero) policy for linear latency encoding.",
     )
     parser.add_argument(
         "--out-of-range",
@@ -302,8 +317,10 @@ def _handwritten_config(
         values = np.array([0.4, 0.6], dtype=np.float64)
         encoder: EncoderConfig = RateEncoderConfig(seed=7)
     elif encoder_mode == "linear":
-        values = np.array([0.4, 0.6], dtype=np.float64)
-        encoder = LinearLatencyEncoderConfig()
+        values = np.array([2.0, 3.0], dtype=np.float64)
+        encoder = LinearLatencyEncoderConfig(
+            min_expected_value=0.0, max_expected_value=5.0, zero_policy=ZeroPolicy.LAST
+        )
     else:
         values = np.array([2.0, 3.0], dtype=np.float64)
         encoder = ReciprocalLatencyEncoderConfig(scale=6.0)
@@ -347,11 +364,22 @@ def _encode_latency(arguments: argparse.Namespace) -> None:
     if arguments.method == "linear":
         if arguments.scale is not None:
             raise ConfigurationError("--scale is only valid with --method reciprocal")
-        spikes = LinearLatencyEncoder(zero_policy=arguments.zero_policy).encode(
-            arguments.values, arguments.timesteps
+        encoder = LinearLatencyEncoder(
+            min_expected_value=(
+                arguments.min_expected_value if arguments.min_expected_value is not None else 0.0
+            ),
+            max_expected_value=(
+                arguments.max_expected_value if arguments.max_expected_value is not None else 1.0
+            ),
+            zero_policy=arguments.zero_policy,
         )
+        spikes = encoder.encode(arguments.values, arguments.timesteps)
         encoder_type = "linear_latency"
     else:
+        if arguments.min_expected_value is not None or arguments.max_expected_value is not None:
+            raise ConfigurationError(
+                "--min-expected-value and --max-expected-value are only valid with --method linear"
+            )
         if arguments.scale is None:
             raise ConfigurationError("--scale is required with --method reciprocal")
         spikes = ReciprocalLatencyEncoder(
@@ -368,7 +396,13 @@ def _encode_latency(arguments: argparse.Namespace) -> None:
     )
     settings: tuple[tuple[str, object], ...]
     if arguments.method == "linear":
-        settings = (("Zero policy", arguments.zero_policy),)
+        report["min_expected_value"] = encoder.min_expected_value
+        report["max_expected_value"] = encoder.max_expected_value
+        settings = (
+            ("Min expected value", encoder.min_expected_value),
+            ("Max expected value", encoder.max_expected_value),
+            ("Zero policy", arguments.zero_policy),
+        )
     else:
         settings = (("Scale", arguments.scale),)
     _emit_encoding_report(
@@ -452,6 +486,7 @@ def _with_encoder_override(
         name
         for name in (
             "seed",
+            "min_expected_value",
             "max_expected_value",
             "clip",
             "scale",
@@ -488,7 +523,9 @@ def _with_encoder_override(
             clip=clip,
         )
     elif mode == "linear":
-        _reject_override_options(provided, {"zero_policy"}, mode)
+        _reject_override_options(
+            provided, {"zero_policy", "min_expected_value", "max_expected_value"}, mode
+        )
         zero_policy = arguments.zero_policy
         if zero_policy is None:
             zero_policy = (
@@ -496,7 +533,25 @@ def _with_encoder_override(
                 if isinstance(current, LinearLatencyEncoderConfig)
                 else ZeroPolicy.NONE
             )
-        encoder = LinearLatencyEncoderConfig(zero_policy=zero_policy)
+        min_expected_value = arguments.min_expected_value
+        if min_expected_value is None:
+            min_expected_value = (
+                current.min_expected_value
+                if isinstance(current, LinearLatencyEncoderConfig)
+                else 0.0
+            )
+        max_expected_value = arguments.max_expected_value
+        if max_expected_value is None:
+            max_expected_value = (
+                current.max_expected_value
+                if isinstance(current, LinearLatencyEncoderConfig)
+                else 1.0
+            )
+        encoder = LinearLatencyEncoderConfig(
+            min_expected_value=min_expected_value,
+            max_expected_value=max_expected_value,
+            zero_policy=zero_policy,
+        )
     else:
         _reject_override_options(
             provided,
@@ -564,9 +619,11 @@ def _run_config(config: SimulationConfig) -> SimulationResult:
             clip=encoder_config.clip,
         ).encode(config.input.values, config.simulation.timesteps)
     elif isinstance(encoder_config, LinearLatencyEncoderConfig):
-        input_spikes = LinearLatencyEncoder(zero_policy=encoder_config.zero_policy).encode(
-            config.input.values, config.simulation.timesteps
-        )
+        input_spikes = LinearLatencyEncoder(
+            min_expected_value=encoder_config.min_expected_value,
+            max_expected_value=encoder_config.max_expected_value,
+            zero_policy=encoder_config.zero_policy,
+        ).encode(config.input.values, config.simulation.timesteps)
     else:
         input_spikes = ReciprocalLatencyEncoder(
             scale=encoder_config.scale,
@@ -633,7 +690,9 @@ def _simulation_report(
         "package_version": __version__,
         "seed": _config_seed(config),
     }
-    if isinstance(config.encoder, RateEncoderConfig):
+    if isinstance(config.encoder, LinearLatencyEncoderConfig):
+        report["min_expected_value"] = config.encoder.min_expected_value
+    if isinstance(config.encoder, (RateEncoderConfig, LinearLatencyEncoderConfig)):
         report["max_expected_value"] = config.encoder.max_expected_value
     return report
 
@@ -748,6 +807,11 @@ def _emit_simulation_report(
     _print_metadata_table(
         (
             ("Encoder", _encoder_label(report["encoder_type"])),
+            *(
+                (("Min expected value", report["min_expected_value"]),)
+                if "min_expected_value" in report
+                else ()
+            ),
             *(
                 (("Max expected value", report["max_expected_value"]),)
                 if "max_expected_value" in report

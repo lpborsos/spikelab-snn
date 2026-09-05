@@ -400,23 +400,33 @@ A local `numpy.random.Generator` must be used. No encoder may read or modify Num
 
 ### 10.10 Linear latency encoding
 
-The recommended latency encoder accepts values normalized to `[0,1]`.
+The recommended latency encoder accepts finite raw values within explicit inclusive bounds
+`[min_expected_value, max_expected_value]`, defaulting to `[0.0, 1.0]`. Bounds must be finite
+real non-boolean numbers with `min_expected_value < max_expected_value` and a finite
+representable width.
 
-For each positive input:
+Normalize using the configured range, then map each positive normalized input:
 
 ```text
-spike_index[i] = floor(((1 - v[i]) * (T - 1)) + 0.5)
+u[i] = (v[i] - min_expected_value) / (max_expected_value - min_expected_value)
+spike_index[i] = floor(((1 - u[i]) * (T - 1)) + 0.5)
 ```
 
 Rules:
 
-- higher values spike earlier;
-- `v = 1` spikes at index `0`;
-- `v = 0` produces no spike by default;
-- every positive channel emits exactly one spike;
-- `zero_policy="last"` may optionally make zero spike at `T-1`, but the default is `zero_policy="none"`.
+- larger values never spike later than smaller values above the minimum;
+- the raw maximum (`u = 1`) spikes at index `0`;
+- the raw minimum (`u = 0`) produces no spike by default;
+- every channel above the minimum emits exactly one spike;
+- `zero_policy="last"` makes the raw minimum spike at `T-1`, but the default is `zero_policy="none"`;
+- non-finite inputs and values outside the inclusive range raise `EncodingError`;
+- invalid configuration bounds raise `ConfigurationError`;
+- no clipping or observed-data auto-ranging occurs.
 
 The rounding method must be implemented explicitly and tested. Use round-half-up rather than depending on Python's banker's rounding.
+
+Raw `[2,3]` with range `[0,5]` and `T=6` normalizes to `[0.4,0.6]`, producing zero-based
+indices `[3,2]`, or one-based steps `[4,3]`. Default bounds preserve normalized-input behavior.
 
 ### 10.11 Reciprocal latency encoding
 
@@ -604,13 +614,19 @@ Implement a vectorized, reproducible rate encoder.
 
 ### FR-011 — Linear latency encoder
 
-Implement normalized, single-spike latency encoding.
+Implement deterministic, single-spike latency encoding with explicit raw input ranges.
 
 **Acceptance criteria:**
 
-- positive inputs create exactly one spike per channel;
-- larger inputs never spike later than smaller positive inputs;
-- zero behavior follows the configured policy;
+- accepts inclusive raw bounds through `min_expected_value` and `max_expected_value`, defaulting to `0.0` and `1.0`;
+- rejects boolean, non-finite, unordered, equal, or non-representable-width bounds;
+- rejects non-finite inputs and inputs outside the configured range without clipping or observed-data auto-ranging;
+- normalizes by `(value - min_expected_value) / (max_expected_value - min_expected_value)`;
+- inputs above the minimum create exactly one spike per channel;
+- larger inputs never spike later than smaller inputs above the minimum;
+- normalized zero (the raw minimum) follows the configured policy, defaulting to no spike;
+- raw `[2,3]` with range `[0,5]` and `T=6` produces indices `[3,2]` (one-based steps `[4,3]`);
+- Python, TOML, CLI overrides, and serialized configuration preserve the same bounds;
 - round-half-up behavior has boundary tests;
 - output is deterministic.
 
@@ -777,6 +793,10 @@ invocation time without editing the underlying TOML configuration.
 - `temporal` is a documented CLI alias for reciprocal latency;
 - mode-specific seed, normalization, clipping, scale, and latency-policy arguments are explicit
   and validated;
+- linear latency exposes `--min-expected-value`, `--max-expected-value`, and `--zero-policy`;
+  omitted bounds retain an existing linear configuration or handwritten preset, and partial
+  overrides change only supplied bounds; switching from another configured encoder starts
+  with `[0.0, 1.0]` defaults;
 - one effective encoder configuration drives encoding, reports, sequential random streams,
   artifact metadata, and inspection;
 - switching modes never introduces automatic data-dependent normalization or silent clipping;
@@ -796,9 +816,10 @@ them, and provide directly runnable handwritten configurations for every encoder
 - rerunning with the reported seed reproduces the same rate-encoded input and network output;
 - separate `handwritten-rate.toml`, `handwritten-linear-latency.toml`, and
   `handwritten-reciprocal-latency.toml` files execute complete simulations, with the rate
-  configuration demonstrating raw values outside `[0, 1]` through an explicit expected maximum;
+  configuration demonstrating raw values through an explicit expected maximum and the linear
+  configuration using raw `[2,3]`, range `[0,5]`, and `zero_policy="last"` without changing its traces;
 - the former ambiguous `handwritten.toml` path is removed and all callers are migrated;
-- simulation input overrides and automatic input normalization are not added.
+- simulation input overrides and observed-data auto-ranging are not added.
 
 ### FR-065 — Atomic sequential input validation
 
@@ -1745,10 +1766,12 @@ Estimated total effort: approximately 48–64 focused hours across four weekends
 
 - operating-system-generated and fully reported rate override seeds;
 - three encoder-specific handwritten TOML configurations;
+- explicit linear-latency expected ranges across the encoder, configuration, serialization,
+  and CLI, extending `SPL-012` / `FR-011` while retaining default normalized behavior;
 - migrated examples, tests, CI, and documentation.
 
-**Dependencies:** SPL-046\
-**Acceptance:** FR-064.
+**Dependencies:** SPL-012, SPL-046\
+**Acceptance:** FR-011, FR-064.
 
 #### SPL-048 — Atomic sequential input validation
 

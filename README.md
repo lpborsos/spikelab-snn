@@ -59,12 +59,14 @@ directly as Bernoulli probabilities and must therefore lie in `[0, 1]`. Supplyin
 `p = value / max_expected_value`. Probabilities outside `[0, 1]` raise `EncodingError` unless
 clipping is explicitly enabled with `clip=True`.
 
-Latency encoders deterministically emit at most one spike per input channel. The linear encoder accepts normalized values; the reciprocal encoder implements the explicit `ceil(scale / value) - 1` timing formula:
+Latency encoders deterministically emit at most one spike per input channel. The linear encoder normalizes raw values using an explicit expected range; the reciprocal encoder implements the explicit `ceil(scale / value) - 1` timing formula:
 
 ```python
 from spikelab_snn.encoding import LinearLatencyEncoder, ReciprocalLatencyEncoder
 
-linear_spikes = LinearLatencyEncoder(zero_policy="last").encode([0.0, 0.5, 1.0], timesteps=5)
+linear_spikes = LinearLatencyEncoder(
+    min_expected_value=0.0, max_expected_value=5.0, zero_policy="last"
+).encode([2.0, 3.0], timesteps=6)
 reciprocal_spikes = ReciprocalLatencyEncoder(
     scale=6,
     non_positive_policy="no_spike",
@@ -72,7 +74,17 @@ reciprocal_spikes = ReciprocalLatencyEncoder(
 ).encode([2.0, 3.0], timesteps=6)
 ```
 
-Linear inputs outside `[0, 1]` always raise `EncodingError`. Reciprocal non-positive and late-spike behavior is explicit through `NonPositivePolicy` and `OutOfRangePolicy`; no clipping occurs unless `out_of_range_policy="clip"` is selected. `ZeroPolicy` controls whether linear zero inputs emit no spike or spike at the final timestep.
+Linear latency defaults to expected bounds `[0.0, 1.0]`, so normalized inputs still work without
+range arguments. Bounds must be finite real non-boolean values with a positive finite width.
+Inputs must be finite and inside the inclusive range; violations raise `EncodingError`, with
+no clipping or observed-data auto-ranging. Normalization is
+`(value - min_expected_value) / (max_expected_value - min_expected_value)`, followed by
+round-half-up timing. The example spikes at zero-based indices `[3, 2]`, or one-based steps
+`[4, 3]`. `ZeroPolicy` applies to normalized zero, the raw minimum: `"none"` is the default,
+while `"last"` spikes at the final timestep.
+
+Reciprocal non-positive and late-spike behavior is explicit through `NonPositivePolicy` and
+`OutOfRangePolicy`; no clipping occurs unless `out_of_range_policy="clip"` is selected.
 
 Core validation and immutable dense LIF network configuration are also available:
 
@@ -218,6 +230,8 @@ spikelab-snn demo handwritten
 spikelab-snn demo handwritten --encode rate
 spikelab-snn encode rate --values 0.1 0.8 --timesteps 6 --seed 7
 spikelab-snn encode latency --method reciprocal --scale 6 --values 2 3 --timesteps 6
+spikelab-snn encode latency --method linear --min-expected-value 0 --max-expected-value 5 --zero-policy last --values 2 3 --timesteps 6
+spikelab-snn demo handwritten --encode linear-latency
 spikelab-snn simulate --config examples/handwritten-rate.toml
 spikelab-snn simulate --config examples/handwritten-linear-latency.toml
 spikelab-snn simulate --config examples/handwritten-reciprocal-latency.toml
@@ -239,19 +253,27 @@ The override applies to the complete network simulation, including sequential da
 and serialized configuration metadata.
 
 Mode-specific options remain explicit: use `--seed`, `--max-expected-value`, and `--clip` for
-rate encoding; `--zero-policy` for linear latency; and `--scale`, `--out-of-range`, and
-`--non-positive` for reciprocal latency. Options without `--encode`, or options belonging to a
+rate encoding; `--min-expected-value`, `--max-expected-value`, and `--zero-policy` for linear
+latency; and `--scale`, `--out-of-range`, and `--non-positive` for reciprocal latency.
+On `simulate` and `demo handwritten`, options without `--encode`, or options belonging to a
 different mode, are rejected. When a rate override has no command-line or configured seed, the
 CLI generates a 128-bit seed from operating-system entropy, reports it, and stores it in artifact
 metadata. Supplying that seed reproduces the same rate encoding. A reciprocal-latency override
 still requires `--scale` when the underlying configuration does not provide one.
 
-Rate simulation settings tables show the effective `Max expected value`, including values loaded
-from configuration or supplied through `--max-expected-value`.
+The standalone `encode latency --method linear` command defaults to bounds `0.0` and `1.0`.
+For `simulate --encode linear-latency` and `demo handwritten --encode linear-latency`, omitted
+bounds retain the underlying linear configuration or preset values; changing only one bound
+does not reset the other. Switching a non-linear configuration to linear latency starts from
+the `[0.0, 1.0]` defaults before applying supplied bounds. Both effective bounds are serialized.
+
+Rate simulation settings tables show the effective `Max expected value`. Linear-latency settings
+tables show both `Min expected value` and `Max expected value`, including values loaded from
+configuration or supplied through CLI overrides.
 
 The handwritten command provides complete simulation presets: reciprocal latency (also selected
 by `temporal`) uses `[2,3]` with scale 6, while rate uses `[0.4,0.6]` with seed 7. Linear latency
-uses the normalized `[0.4,0.6]` values. Supplying only `--encode` is therefore sufficient for
+uses raw `[2,3]` with range `[0,5]` and `zero_policy="last"`. Supplying only `--encode` is sufficient for
 every handwritten encoder mode.
 
 The handwritten demo runs without files or network access. `--output <directory>` saves its JSON

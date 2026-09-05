@@ -554,6 +554,90 @@ def test_sequential_encoder_override_uses_one_effective_rate_stream(
     assert manifest[0]["seed"] == seed
 
 
+def test_linear_dataset_uses_fixed_range_for_every_sample_and_saved_config(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "linear-dataset"
+    config = _write_config(tmp_path, output=output, save_json=True, save_npz=True)
+    completed = _run_cli(
+        [
+            "simulate",
+            "--config",
+            str(config),
+            "--encode",
+            "linear",
+            "--min-expected-value",
+            "0",
+            "--max-expected-value",
+            "5",
+            "--zero-policy",
+            "last",
+            "--inputs-json",
+            "[[2, 3], [0, 5]]",
+            "--json",
+        ],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0
+    assert completed.stderr == ""
+    records = _records(completed.stdout)
+    assert records[-1]["samples_processed"] == 2
+    run_directory = _only_run_directory(output)
+    expected_inputs = (
+        [[0, 0], [0, 0], [0, 1], [1, 0], [0, 0], [0, 0]],
+        [[0, 1], [0, 0], [0, 0], [0, 0], [0, 0], [1, 0]],
+    )
+    expected_outputs = (
+        [[0, 0], [0, 0], [1, 1], [1, 0], [0, 0], [0, 0]],
+        [[1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [1, 0]],
+    )
+    for index, (input_spikes, output_spikes) in enumerate(
+        zip(expected_inputs, expected_outputs, strict=True)
+    ):
+        sample = run_directory / "samples" / f"{index:06d}"
+        with np.load(sample / "traces.npz") as archive:
+            np.testing.assert_array_equal(archive["input_spikes"], input_spikes)
+            np.testing.assert_array_equal(archive["output_spikes"], output_spikes)
+        summary = json.loads((sample / "summary.json").read_text(encoding="utf-8"))
+        assert summary["configuration"]["encoder"] == {
+            "type": "linear_latency",
+            "min_expected_value": 0.0,
+            "max_expected_value": 5.0,
+            "zero_policy": "last",
+        }
+
+
+def test_linear_dataset_rejects_late_out_of_range_input_before_side_effects(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "invalid-linear"
+    config = _write_config(tmp_path, output=output, save_json=True, save_npz=True)
+    completed = _run_cli(
+        [
+            "simulate",
+            "--config",
+            str(config),
+            "--encode",
+            "linear",
+            "--min-expected-value",
+            "0",
+            "--max-expected-value",
+            "5",
+            "--inputs-json",
+            "[[2, 3], [4, 6]]",
+            "--json",
+        ],
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 3
+    assert completed.stdout == ""
+    assert "index 1" in completed.stderr
+    assert "Traceback" not in completed.stderr
+    assert _run_directories(output) == []
+
+
 def test_rate_encoding_advances_one_local_random_stream(tmp_path: Path) -> None:
     output = tmp_path / "rate-run"
     config = _write_config(

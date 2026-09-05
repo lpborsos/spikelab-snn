@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from numbers import Integral
+from numbers import Integral, Real
 
 import numpy as np
 
@@ -21,6 +21,33 @@ def validate_timesteps(timesteps: int, *, name: str = "timesteps") -> int:
     if normalized <= 0:
         raise ConfigurationError(f"{name} must be greater than zero; got {normalized}")
     return normalized
+
+
+def validate_expected_range(
+    min_expected_value: float,
+    max_expected_value: float,
+) -> tuple[float, float]:
+    """Return finite ordered bounds with a representable float64 width."""
+    bounds: list[float] = []
+    for name, value in (
+        ("min_expected_value", min_expected_value),
+        ("max_expected_value", max_expected_value),
+    ):
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise ConfigurationError(f"{name} must be a finite real number; got {value!r}")
+        try:
+            bound = float(value)
+        except OverflowError as error:
+            raise ConfigurationError(f"{name} must be a finite real number") from error
+        if not np.isfinite(bound):
+            raise ConfigurationError(f"{name} must be a finite real number; got {value!r}")
+        bounds.append(bound)
+    lower, upper = bounds
+    if lower >= upper:
+        raise ConfigurationError("min_expected_value must be less than max_expected_value")
+    if not np.isfinite(upper - lower):
+        raise ConfigurationError("max_expected_value - min_expected_value must be finite")
+    return lower, upper
 
 
 def validate_shape(
@@ -137,6 +164,7 @@ __all__ = [
     "as_float_array",
     "as_spike_array",
     "normalize_float_vector",
+    "validate_expected_range",
     "validate_finite",
     "validate_shape",
     "validate_timesteps",

@@ -36,6 +36,127 @@ def test_linear_latency_encoder_uses_explicit_round_half_up() -> None:
     assert _spike_indices(spikes) == [3, 2]
 
 
+def test_linear_latency_encoder_normalizes_the_declared_raw_range() -> None:
+    values = np.array([2.0, 3.0], dtype=np.float64)
+    original = values.copy()
+    values.flags.writeable = False
+    encoder = LinearLatencyEncoder(min_expected_value=0, max_expected_value=5)
+
+    spikes = encoder.encode(values, timesteps=6)
+
+    np.testing.assert_array_equal(
+        spikes,
+        [
+            [False, False],
+            [False, False],
+            [False, True],
+            [True, False],
+            [False, False],
+            [False, False],
+        ],
+    )
+    assert spikes.dtype == np.dtype(np.bool_)
+    np.testing.assert_array_equal(values, original)
+    assert not values.flags.writeable
+    assert (encoder.min_expected_value, encoder.max_expected_value) == (0.0, 5.0)
+    with pytest.raises(AttributeError):
+        encoder.max_expected_value = 10.0  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper", "values"),
+    [
+        pytest.param(-2.0, 2.0, [-2.0, 0.0, 2.0], id="raw-zero-is-interior"),
+        pytest.param(2.0, 6.0, [2.0, 4.0, 6.0], id="positive-minimum"),
+        pytest.param(-6.0, -2.0, [-6.0, -4.0, -2.0], id="negative-range"),
+    ],
+)
+@pytest.mark.parametrize("zero_policy", [ZeroPolicy.NONE, ZeroPolicy.LAST])
+def test_linear_latency_encoder_zero_policy_applies_to_raw_minimum(
+    lower: float,
+    upper: float,
+    values: list[float],
+    zero_policy: ZeroPolicy,
+) -> None:
+    encoder = LinearLatencyEncoder(
+        min_expected_value=lower, max_expected_value=upper, zero_policy=zero_policy
+    )
+
+    spikes = encoder.encode(values, timesteps=5)
+
+    expected = np.zeros((5, 3), dtype=np.bool_)
+    expected[0, 2] = True
+    expected[2, 1] = True
+    expected[4, 0] = zero_policy is ZeroPolicy.LAST
+    np.testing.assert_array_equal(spikes, expected)
+
+
+def test_linear_latency_encoder_rounds_half_up_after_normalization() -> None:
+    encoder = LinearLatencyEncoder(min_expected_value=-1, max_expected_value=1)
+
+    spikes = encoder.encode([-0.25, 0.25], timesteps=5)
+
+    np.testing.assert_array_equal(
+        spikes,
+        [
+            [False, False],
+            [False, False],
+            [False, True],
+            [True, False],
+            [False, False],
+        ],
+    )
+
+
+def test_linear_latency_encoder_does_not_drop_values_above_minimum_after_underflow() -> None:
+    encoder = LinearLatencyEncoder(min_expected_value=0, max_expected_value=1e308)
+
+    spikes = encoder.encode([0.0, np.nextafter(0.0, 1.0), 1e308], timesteps=2)
+
+    np.testing.assert_array_equal(spikes, [[False, False, True], [False, True, False]])
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper", "message"),
+    [
+        pytest.param(np.nan, 1.0, "min_expected_value", id="nan-minimum"),
+        pytest.param(0.0, np.inf, "max_expected_value", id="infinite-maximum"),
+        pytest.param(-np.inf, 1.0, "min_expected_value", id="infinite-minimum"),
+        pytest.param(True, 2.0, "min_expected_value", id="boolean-bound"),
+        pytest.param(0.0, "5", "max_expected_value", id="non-real-bound"),
+        pytest.param(1.0, 1.0, "min_expected_value.*max_expected_value", id="equal-bounds"),
+        pytest.param(2.0, 1.0, "min_expected_value.*max_expected_value", id="reversed-bounds"),
+        pytest.param(-1e308, 1e308, "must be finite", id="overflowing-width"),
+        pytest.param(0, 10**400, "max_expected_value", id="unrepresentable-bound"),
+    ],
+)
+def test_linear_latency_encoder_rejects_invalid_raw_ranges(
+    lower: float, upper: float, message: str
+) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        LinearLatencyEncoder(min_expected_value=lower, max_expected_value=upper)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param([np.nextafter(2.0, -np.inf), 3.0], id="below-minimum"),
+        pytest.param([3.0, np.nextafter(5.0, np.inf)], id="above-maximum"),
+    ],
+)
+def test_linear_latency_encoder_rejects_values_outside_declared_raw_range(
+    values: list[float],
+) -> None:
+    raw_values = np.array(values)
+    original = raw_values.copy()
+    encoder = LinearLatencyEncoder(min_expected_value=2, max_expected_value=5)
+
+    with pytest.raises(EncodingError, match=r"between 2 and 5.*index"):
+        encoder.encode(raw_values, timesteps=4)
+
+    np.testing.assert_array_equal(raw_values, original)
+
+
 def test_linear_latency_encoder_default_zero_policy_emits_no_spike() -> None:
     encoder = LinearLatencyEncoder()
 

@@ -78,6 +78,42 @@ def test_loader_supports_each_encoder_schema(
 
 
 @pytest.mark.parametrize(
+    ("range_toml", "field"),
+    [
+        pytest.param("min_expected_value = nan", "min_expected_value", id="nan-minimum"),
+        pytest.param("max_expected_value = inf", "max_expected_value", id="infinite-maximum"),
+        pytest.param("min_expected_value = true", "min_expected_value", id="boolean-bound"),
+        pytest.param('max_expected_value = "5"', "max_expected_value", id="non-real-bound"),
+        pytest.param("min_expected_value = 1.0", "min_expected_value", id="equal-bounds"),
+        pytest.param("max_expected_value = -1.0", "max_expected_value", id="reversed-bounds"),
+        pytest.param(
+            "min_expected_value = -1e308\nmax_expected_value = 1e308",
+            "max_expected_value - min_expected_value",
+            id="overflowing-width",
+        ),
+    ],
+)
+def test_loader_rejects_invalid_linear_latency_ranges_with_context(
+    tmp_path: Path, range_toml: str, field: str
+) -> None:
+    path = _write_config(tmp_path, encoder_toml=f'type = "linear_latency"\n{range_toml}')
+
+    with pytest.raises(ConfigurationError) as error_info:
+        load_config(path)
+
+    message = str(error_info.value)
+    assert str(path) in message
+    assert "field 'encoder'" in message
+    assert field in message
+    assert isinstance(error_info.value.__cause__, ConfigurationError)
+
+
+def test_linear_latency_config_rejects_an_invalid_range_without_toml() -> None:
+    with pytest.raises(ConfigurationError, match=r"min_expected_value.*max_expected_value"):
+        LinearLatencyEncoderConfig(min_expected_value=5, max_expected_value=2)
+
+
+@pytest.mark.parametrize(
     ("replacement", "field"),
     [
         ('type = "dynamic.import.Path"', "encoder.type"),
