@@ -1,0 +1,26 @@
+[simulation]
+timesteps = 250
+timestep_ms = 1
+
+[input]
+values = [3]
+
+[encoder]
+period_ms = 100
+max_expected_value = 5
+zero_policy = "none"
+type = "phase"
+
+[network]
+weights = [[1]]
+threshold = [0.5]
+beta = [0]
+reset_mode = "hard"
+initial_membrane = [0]
+
+[output]
+directory = "artifacts/handwritten-phase"
+save_json = true
+save_npz = true
+save_plots = false
+

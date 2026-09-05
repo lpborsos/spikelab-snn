@@ -1,0 +1,23 @@
+[simulation]
+timesteps = 5
+
+[input]
+samples = [[2], [2.1], [2.7], [1.9], [2], [2.7]]
+
+[encoder]
+delta_threshold = 0.5
+type = "delta"
+
+[network]
+weights = [[1, -1]]
+threshold = [0.5]
+beta = [0]
+reset_mode = "hard"
+initial_membrane = [0]
+
+[output]
+directory = "artifacts/handwritten-delta"
+save_json = true
+save_npz = true
+save_plots = false
+

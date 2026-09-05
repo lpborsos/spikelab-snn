@@ -6,30 +6,27 @@ import json
 import time
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from typing import Protocol, TextIO, cast
+from typing import TextIO, cast
 
 import numpy as np
 
 from spikelab_snn import __version__
 from spikelab_snn.config import (
-    LinearLatencyEncoderConfig,
-    RateEncoderConfig,
-    ReciprocalLatencyEncoderConfig,
+    InputConfig,
     SimulationConfig,
+    encoder_seed,
+    encoder_to_dict,
+    parse_input,
 )
+from spikelab_snn.configured import build_encoder, encode_input
 from spikelab_snn.decoding import FirstSpikeDecoder, SpikeCountDecoder
-from spikelab_snn.encoding import LinearLatencyEncoder, RateEncoder, ReciprocalLatencyEncoder
-from spikelab_snn.exceptions import ConfigurationError, SerializationError
+from spikelab_snn.exceptions import ConfigurationError, SerializationError, SpikeLabSNNError
 from spikelab_snn.serialization import allocate_run_directory, save_result
 from spikelab_snn.simulation import simulate
-from spikelab_snn.types import ArrayLike, NDArrayFloat, SimulationResult, SpikeArray
+from spikelab_snn.types import SimulationResult, SpikeArray
 
 _MANIFEST_FORMAT = "spikelab-snn-sequential-dataset"
 _MANIFEST_SCHEMA_VERSION = 1
-
-
-class _Encoder(Protocol):
-    def encode(self, values: ArrayLike, timesteps: int) -> SpikeArray: ...
 
 
 SampleEmitter = Callable[[Mapping[str, object], SimulationResult], None]
@@ -41,8 +38,8 @@ def iter_dataset_inputs(
     inputs_file: Path | None,
     stdin: TextIO,
     expected_features: int,
-) -> Iterator[NDArrayFloat]:
-    """Yield validated dataset vectors without accumulating JSON Lines records."""
+) -> Iterator[InputConfig]:
+    """Yield typed independent examples from JSON arrays or JSON Lines."""
     if (inputs_json is None) == (inputs_file is None):
         raise ConfigurationError("exactly one of --inputs-json or --inputs-file is required")
 
@@ -83,19 +80,24 @@ def iter_dataset_inputs(
 
 def run_sequential_dataset(
     config: SimulationConfig,
-    vectors: Iterator[NDArrayFloat],
+    inputs: Iterator[InputConfig],
     *,
     configuration_source: Path,
     save_csv: bool,
     emit_sample: SampleEmitter,
 ) -> dict[str, object]:
-    """Validate and encode every vector before simulating or reporting any sample."""
-    encoder = _dataset_encoder(config)
-    encoded_samples = [
-        (values, encoder.encode(values, config.simulation.timesteps)) for values in vectors
-    ]
+    """Validate and encode every record before simulating or reporting any sample."""
+    encoder = build_encoder(config.encoder, config.simulation)
+    encoded_samples: list[tuple[InputConfig, SpikeArray]] = []
+    for sample_index, input_config in enumerate(inputs):
+        try:
+            config.validate_input(input_config)
+            spikes = encode_input(encoder, input_config, config.simulation.timesteps)
+        except SpikeLabSNNError as error:
+            raise type(error)(f"sample {sample_index}: {error}") from error
+        encoded_samples.append((input_config, spikes))
     if not encoded_samples:
-        raise ConfigurationError("dataset must contain at least one input vector")
+        raise ConfigurationError("dataset must contain at least one input record")
     artifacts_enabled = config.output.save_json or config.output.save_npz or save_csv
     artifact_run = (
         DatasetArtifactRun(
@@ -113,13 +115,15 @@ def run_sequential_dataset(
     try:
         if artifact_run is not None:
             artifact_run.prepare()
-        for sample_index, (values, input_spikes) in enumerate(encoded_samples):
+        for sample_index, (input_config, input_spikes) in enumerate(encoded_samples):
             started = time.perf_counter()
             result = simulate(input_spikes, config.network)
             duration = time.perf_counter() - started
-            report = _sample_report(sample_index, values, result, duration, config)
+            report = _sample_report(sample_index, input_config, result, duration, config)
             if artifact_run is not None:
-                report["artifact_paths"] = artifact_run.save_sample(sample_index, values, result)
+                report["artifact_paths"] = artifact_run.save_sample(
+                    sample_index, input_config, result
+                )
                 artifact_run.append(report)
             emit_sample(report, result)
             samples_processed += 1
@@ -173,7 +177,9 @@ class DatasetArtifactRun:
             "status": "incomplete",
             "package_version": __version__,
             "encoder_type": self._config.encoder.type.value,
-            "seed": _config_seed(self._config),
+            "seed": encoder_seed(self._config.encoder),
+            "effective_encoder": encoder_to_dict(self._config.encoder),
+            "input_metadata": self._config.input_metadata(),
             "configuration_source": str(self._configuration_source),
             "artifact_directory": str(root),
         }
@@ -190,7 +196,7 @@ class DatasetArtifactRun:
     def save_sample(
         self,
         sample_index: int,
-        values: NDArrayFloat,
+        input_config: InputConfig,
         result: SimulationResult,
     ) -> list[str]:
         """Write one sample through a staging directory and atomically publish it."""
@@ -200,13 +206,14 @@ class DatasetArtifactRun:
         staging = self._root / "samples" / f".{name}.tmp"
         target = self._root / "samples" / name
         configuration = self._config.as_dict()
-        cast(dict[str, object], configuration["input"])["values"] = values.tolist()
+        configuration["input"] = input_config.as_dict()
+        configuration["input_metadata"] = self._config.input_metadata(input_config)
         try:
             paths = save_result(
                 result,
                 staging,
                 configuration=configuration,
-                seed=_config_seed(self._config),
+                seed=encoder_seed(self._config.encoder),
                 save_json=self._config.output.save_json,
                 save_npz=self._config.output.save_npz,
                 save_csv=self._save_csv,
@@ -245,7 +252,7 @@ class DatasetArtifactRun:
                 self._manifest = None
 
 
-def _iter_json_array(text: str, *, source: str, expected_features: int) -> Iterator[NDArrayFloat]:
+def _iter_json_array(text: str, *, source: str, expected_features: int) -> Iterator[InputConfig]:
     try:
         value = json.loads(text)
     except json.JSONDecodeError as error:
@@ -253,12 +260,12 @@ def _iter_json_array(text: str, *, source: str, expected_features: int) -> Itera
     if not isinstance(value, list):
         raise ConfigurationError(f"{source}: dataset must be a JSON array")
     for sample_index, record in enumerate(value):
-        yield _validated_vector(record, sample_index, expected_features)
+        yield _validated_input(record, sample_index, expected_features, source=source)
 
 
 def _iter_json_lines(
     lines: TextIO, *, source: str, expected_features: int
-) -> Iterator[NDArrayFloat]:
+) -> Iterator[InputConfig]:
     sample_index = 0
     try:
         for source_line, text in enumerate(lines, start=1):
@@ -268,10 +275,11 @@ def _iter_json_lines(
                 record = json.loads(text)
             except json.JSONDecodeError as error:
                 raise ConfigurationError(
-                    f"sample {sample_index}, source line {source_line}: malformed JSON: {error}"
+                    f"{source}: sample {sample_index}, source line {source_line}: "
+                    f"malformed JSON: {error}"
                 ) from error
-            yield _validated_vector(
-                record, sample_index, expected_features, source_line=source_line
+            yield _validated_input(
+                record, sample_index, expected_features, source=source, source_line=source_line
             )
             sample_index += 1
     except ConfigurationError:
@@ -280,16 +288,29 @@ def _iter_json_lines(
         raise ConfigurationError(f"unable to read {source}: {error}") from error
 
 
-def _validated_vector(
+def _validated_input(
     record: object,
     sample_index: int,
     expected_features: int,
     *,
+    source: str,
     source_line: int | None = None,
-) -> NDArrayFloat:
+) -> InputConfig:
     location = f"sample {sample_index}"
     if source_line is not None:
         location += f", source line {source_line}"
+    location = f"{source}: {location}"
+    if isinstance(record, dict):
+        try:
+            input_config = parse_input(record)
+        except SpikeLabSNNError as error:
+            raise ConfigurationError(f"{location}: {error}") from error
+        if input_config.features != expected_features:
+            raise ConfigurationError(
+                f"{location}: {input_config.kind} input has {input_config.features} features; "
+                f"expected {expected_features}"
+            )
+        return input_config
     if not isinstance(record, list):
         raise ConfigurationError(f"{location}: input vector must be a JSON array")
     if not record:
@@ -311,34 +332,12 @@ def _validated_vector(
         raise ConfigurationError(
             f"{location}: input vector has {len(normalized)} features; expected {expected_features}"
         )
-    return np.array(normalized, dtype=np.float64)
-
-
-def _dataset_encoder(config: SimulationConfig) -> _Encoder:
-    encoder = config.encoder
-    if isinstance(encoder, RateEncoderConfig):
-        return RateEncoder(
-            rng=np.random.default_rng(encoder.seed),
-            max_expected_value=encoder.max_expected_value,
-            clip=encoder.clip,
-        )
-    if isinstance(encoder, LinearLatencyEncoderConfig):
-        return LinearLatencyEncoder(
-            min_expected_value=encoder.min_expected_value,
-            max_expected_value=encoder.max_expected_value,
-            zero_policy=encoder.zero_policy,
-        )
-    assert isinstance(encoder, ReciprocalLatencyEncoderConfig)
-    return ReciprocalLatencyEncoder(
-        scale=encoder.scale,
-        out_of_range_policy=encoder.out_of_range,
-        non_positive_policy=encoder.non_positive,
-    )
+    return InputConfig(values=np.array(normalized, dtype=np.float64))
 
 
 def _sample_report(
     sample_index: int,
-    values: NDArrayFloat,
+    input_config: InputConfig,
     result: SimulationResult,
     simulation_seconds: float,
     config: SimulationConfig,
@@ -348,7 +347,12 @@ def _sample_report(
     return {
         "record_type": "sample",
         "sample_index": sample_index,
-        "raw_input_values": values.tolist(),
+        "raw_input_values": (
+            input_config.values.tolist() if input_config.values is not None else None
+        ),
+        "raw_input": input_config.as_dict(),
+        "input_metadata": config.input_metadata(input_config),
+        "effective_encoder": encoder_to_dict(config.encoder),
         "input_shape": list(result.input_spikes.shape),
         "output_shape": list(result.output_spikes.shape),
         "spike_counts": list(counts.counts),
@@ -358,16 +362,10 @@ def _sample_report(
         "first_spike_winner": first_spikes.winner,
         "first_spike_ties": list(first_spikes.ties),
         "encoder_type": config.encoder.type.value,
-        "seed": _config_seed(config),
+        "seed": encoder_seed(config.encoder),
         "simulation_seconds": simulation_seconds,
         "artifact_paths": [],
     }
-
-
-def _config_seed(config: SimulationConfig) -> int | None:
-    if isinstance(config.encoder, RateEncoderConfig):
-        return config.encoder.seed
-    return None
 
 
 __all__ = ["iter_dataset_inputs", "run_sequential_dataset"]

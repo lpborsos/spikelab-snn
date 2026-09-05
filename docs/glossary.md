@@ -4,19 +4,21 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 
 ## Symbols
 
-| Term                    | Meaning                                                                                                                 |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| $T$                     | Number of simulation timesteps.                                                                                         |
-| $N\_{in}$               | Number of input features or input spike channels.                                                                       |
-| $N\_{out}$              | Number of output neurons.                                                                                               |
-| $X[t]$                  | Boolean input-spike vector at timestep $t$, with shape `(N_in,)`. The complete input spike train has shape `(T, N_in)`. |
-| $W$                     | Dense weight matrix with shape `(N_out, N_in)`. Rows select output neurons; columns select input features.              |
-| $I[t]$                  | Synaptic-current vector computed as `W @ X[t]`, with shape `(N_out,)`.                                                  |
-| $U\_{pre}[t]$           | Membrane potential after leak and current integration, before reset.                                                    |
-| $U\_{post}[t]$          | Membrane potential after applying the configured reset. It becomes the previous state for timestep $t + 1$.             |
-| $S[t]$                  | Boolean output-spike vector produced by `U_pre[t] >= theta`.                                                            |
-| $\\beta$ (`beta`)       | Per-neuron decay factor applied to the previous post-reset membrane. Values lie in `[0, 1]`.                            |
-| $\\theta$ (`threshold`) | Per-neuron firing threshold. The comparison is inclusive: equality emits a spike.                                       |
+| Term                    | Meaning                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| $T$                     | Number of simulation timesteps.                                                                                            |
+| $N\_{in}$ or `E`        | Encoded input channels consumed by the dense layer, distinct from source feature count `F`.                                |
+| $N\_{out}$              | Number of output neurons.                                                                                                  |
+| $X[t]$                  | Boolean input-spike vector at timestep $t$, with shape `(N_in,)`. The complete input spike train has shape `(T, N_in)`.    |
+| $W$                     | Dense weight matrix with shape `(N_out, N_in)`. Rows select output neurons; columns select input features.                 |
+| $I[t]$                  | Synaptic-current vector computed as `W @ X[t]`, with shape `(N_out,)`.                                                     |
+| $U\_{pre}[t]$           | Membrane potential after leak and current integration, before reset.                                                       |
+| $U\_{post}[t]$          | Membrane potential after applying the configured reset. It becomes the previous state for timestep $t + 1$.                |
+| $S[t]$                  | Boolean output-spike vector produced by `U_pre[t] >= theta`.                                                               |
+| $\\beta$ (`beta`)       | Per-neuron decay factor applied to the previous post-reset membrane. Values lie in `[0, 1]`.                               |
+| $\\theta$ (`threshold`) | Per-neuron firing threshold. The comparison is inclusive: equality emits a spike.                                          |
+| `F`, `K`                | Raw source feature count and supplied population-center count. Population width is `E=F*K`; ON/OFF width is `E=2F`.        |
+| `dt`, `D`               | Optional explicit `timestep_ms` and duration `T*dt`, used for encoder time conversion without changing per-step LIF decay. |
 
 ## Encoding
 
@@ -40,6 +42,33 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 
 **Out-of-range policy**
 : The explicit reciprocal-latency behavior when a candidate timestep lies after the timeline: error, no spike, or clip to the last timestep.
+
+**Event-native / direct input**
+: Offline signed event records or already-binned Boolean spikes. This consumes existing events, not a simulated sensor or delta threshold. Direct matrices expose encoded identity only.
+
+**Delta encoding**
+: Adjacent sampled differences converted to ON/OFF channels at inclusive thresholds. Six samples produce five transitions; small changes do not accumulate between events.
+
+**Time to first spike (TTFS)**
+: Magnitude represented by one feature's absolute first-spike delay. Linear latency is TTFS; it is not relative competition ranking.
+
+**Competition rank-order**
+: Timing based on the count of strictly greater activations across a vector. Equal values fire together with gaps in subsequent ranks.
+
+**Poisson rate**
+: A physical arrival rate in Hz producing exponential inter-arrival times. Binned occupancy is Boolean and differs from the continuous arrival count.
+
+**Population response**
+: A Gaussian strength for one feature/center/width combination. The response becomes a spike train only after the selected TTFS, Bernoulli, or Poisson stage.
+
+**Inter-spike interval (ISI)**
+: Physical spacing between successive generated spikes. Fixed-count bursts encode magnitude in ISI, not in their configured event count.
+
+**Phase**
+: A repeating position within a physical period. Unlike latency it can fire every cycle. The zero policy explicitly distinguishes initial silence from the first event after one period.
+
+**Channel map**
+: Persistent identity of each encoded column, including source feature and polarity or center/width where known. It does not prescribe readout weights.
 
 ## Simulation
 
@@ -76,7 +105,7 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 : Finds each output neuron's earliest spike. The earliest neuron wins; the lowest index resolves a tie. No winner is reported when no output neuron spikes.
 
 **Parameter**
-: A fixed weight. Parameters are conceptually learnable even though `v0.1.0` provides no training.
+: A fixed weight. Parameters are conceptually learnable even though `v0.2.0` provides no training.
 
 **Hyperparameter**
 : A configured model value that controls behavior but is not counted as a weight. SpikeLab SNN reports threshold and decay values in this category.

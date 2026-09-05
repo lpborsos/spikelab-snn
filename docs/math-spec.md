@@ -1,7 +1,7 @@
 # SpikeLab SNN Mathematical Specification
 
-**Status:** Normative for `v0.1.0`\
-**Source requirement:** `docs/project-management/PRD.md`, Section 10
+**Status:** Normative for `v0.2.0`, preserving the `v0.1.0` numerical core\
+**Sources:** [Original PRD](project-management/PRD.md), Section 10; [0.2.0 PRD](project-management/PRD-0.2.0.md), Sections 10 and 11; [ADR-0002](adr/0002-encoding-inputs-and-clock.md).
 
 Code, tests, examples, and documentation must follow this specification. Changing an equation, comparison operator, indexing rule, array orientation, dtype convention, or update order requires maintainer approval and an ADR.
 
@@ -193,3 +193,108 @@ Implementations must directly test:
 - every explicit zero, non-positive, clipping, and out-of-range policy;
 - count and first-spike ties, including no-spike outputs;
 - the handwritten example at every timestep.
+
+## Version 0.2.0 input and encoding extensions
+
+Sections 10 and 11 of the [0.2.0 PRD](project-management/PRD-0.2.0.md) provide matching worked examples. Existing Bernoulli, latency, LIF, reset, and decoding equations above are unchanged.
+
+### Typed inputs and channel dimensions
+
+Let `F` denote source features, `K` population centers, and `E` encoded channels. Simulation input is Boolean `(T, E)` and weights are `(O, E)`; the original core notation `N_in` denotes `E`.
+
+| Input             | Shape or schema                                                                             | Applicable method                                          | Encoded width                |
+| ----------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------- |
+| Static `values`   | Finite `(F,)`                                                                               | Existing encoders, Poisson, population, rank, burst, phase | `F`, or `F*K` for population |
+| Sampled `samples` | Finite `(T+1, F)`                                                                           | Delta                                                      | `2F`                         |
+| Signed `events`   | Relative `time_ms`, source `channel`, polarity `+1/-1`; explicit positive `channel_count=F` | Direct                                                     | `2F`                         |
+| Boolean `spikes`  | Strict Boolean `(T, E)`                                                                     | Direct passthrough                                         | Already `E`                  |
+
+Exactly one payload is supplied. ON/OFF columns are `[f0.ON, f0.OFF, f1.ON, f1.OFF, ...]`. Population columns are feature-major in supplied center order, index `f*K+k`. Direct Boolean matrices have identity encoded channels with unavailable upstream provenance; do not infer raw features or polarity. Weights must explicitly match the encoded width. No replication or automatic inhibitory sign assignment occurs.
+
+### Physical clock and binning
+
+Physical methods require an explicit finite positive `dt = timestep_ms`; step-only methods do not. `D = T*dt` must be finite. `beta` remains a per-step decay, with no time-constant conversion.
+
+```text
+window = [0, D)
+bin k = [k*dt, (k+1)*dt)
+k = floor(time_ms / dt)
+X[k, e] = any in-window event in that bin and channel
+```
+
+Events at zero are valid; events at `D` are outside the window. Input events may be unsorted or empty with explicit dimensions. Reject non-finite/negative timestamps, unknown channels, non-integer channels/polarities, and externally supplied events outside the window. Polarity `+1` selects ON, `-1` selects OFF. Internally generated late events are omitted rather than made to fit. Same-bin collisions merge into Boolean occupancy; multiplicity is not retained.
+
+For Poisson, burst, and phase, normalized magnitude is `s = value / max_expected_value` when a positive maximum is supplied, otherwise `s = value`. Require finite `s` in `[0,1]` without clipping or inferred scaling.
+
+### Adjacent delta
+
+For finite samples `A`:
+
+```text
+delta[t,f] = A[t+1,f] - A[t,f]
+X[t,2*f]   = delta[t,f] >= delta_threshold
+X[t,2*f+1] = delta[t,f] <= -delta_threshold
+```
+
+The threshold is finite and positive. `T+1` samples yield exactly `T` transition rows, without a leading silent row. Differences must remain representable and finite. Constant signals are silent; repeated subthreshold changes do not accumulate against a historical event baseline.
+
+### Continuous-arrival Poisson
+
+```text
+lambda_hz = s * max_rate_hz
+wait_ms ~ Exponential(mean = 1000 / lambda_hz)
+arrival_ms[n] = sum(wait_ms[0:n+1])
+```
+
+`max_rate_hz` is finite and positive. Zero rate is silent. Positive-rate channels use independent continuous arrival schedules beginning at relative time zero, then bin the arrivals. No initial or final spike is forced. For a fixed-rate channel, the probability of occupied bin is `1-exp(-lambda_hz*dt/1000)`; this identity is not an alternate occupied-bin implementation. The local generator advances across calls, but elapsed schedules restart per record.
+
+### Gaussian population
+
+For supplied finite ordered centers `mu[k]`:
+
+```text
+response[f,k] = exp(-0.5 * ((value[f] - mu[k]) / width[f,k])**2)
+```
+
+Width is either a finite positive scalar `sigma`, shared by all neurons, or a finite positive matrix `sigmas` of exact shape `(F,K)`. Supplying both is an error; supplying neither selects scalar `1.0`. Centers need not be sorted and their order is never changed.
+
+Responses are continuous strengths, not spike arrays. Flatten them feature-major and apply exactly one of:
+
+- linear TTFS with fixed response range `[0,1]`, existing full-window half-up mapping and `none`/`last` zero policy;
+- Bernoulli rate with probability equal to the response, without normalization or clipping;
+- continuous-arrival Poisson with rate equal to response times stage `max_rate_hz`.
+
+Population output parameters are separate from representation parameters. Stochastic output requires a local seed/generator; only Poisson output requires physical timing.
+
+### Competition rank
+
+```text
+rank[f] = 1 + count(values[j] > values[f])
+spike_index[f] = rank[f] - 1
+```
+
+All finite signed activations, including zero, participate. Ties share a timestep and leave competition-rank gaps: `[3,3,0,-1]` maps to indices `[0,0,2,3]`. Each feature emits once. Reject any schedule with an index `>=T`; do not compress ranks or clip late indices.
+
+### Fixed-count burst / ISI
+
+```text
+isi_ms = isi_max_ms - s * (isi_max_ms - isi_min_ms)
+event_ms[n] = n * isi_ms,  n = 0, ..., burst_spikes - 1
+```
+
+The count is a positive integer; both ISI bounds are finite and positive with `isi_min_ms <= isi_max_ms`. Magnitude zero still generates the slowest burst; magnitude one uses the shortest interval. Bin in-window physical times, without rounding the interval before repetition. A one-event burst fires at zero. Counts after Boolean binning can be smaller because of collisions or finite-window truncation.
+
+### Repeating phase
+
+For positive normalized magnitude:
+
+```text
+offset_ms = (1-s) * period_ms
+event_ms[n] = offset_ms + n * period_ms,  n >= 0
+```
+
+The period is finite and positive. Magnitude one fires at `0, P, 2P, ...`. Zero policy `none` is silent by default. Policy `period` starts zero magnitude at `P`, followed by `2P, 3P, ...`; the first delay is not wrapped modulo the period to zero. Keep the half-open window and bin continuous event times, not a rounded period.
+
+### Independent datasets
+
+Each record starts from its own first sample/event origin and the configured initial membrane. Delta differences do not bridge records, and phase, burst, and Poisson schedules restart at relative zero. Only the local RNG stream advances across records. Parse and encode the entire dataset before simulation, output, or artifact allocation. Replay of a later stochastic record requires the preceding ordered records or its saved spike trace, not merely the original seed.

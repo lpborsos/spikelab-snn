@@ -97,6 +97,42 @@ for clipping or observed-data auto-ranging.
 
 The focused golden test is useful for diagnosing numerical drift. The complete non-reference suite also defends validation, immutability, serialization, CLI, and packaging-facing behavior that a single numerical example cannot cover.
 
+## Version 0.2.0 encoding evidence
+
+The [release PRD](project-management/PRD-0.2.0.md) and [ADR-0002](adr/0002-encoding-inputs-and-clock.md) define the extension while preserving the original golden trace. `tests/test_encoding_v02.py` exercises the numerical contracts; `tests/test_config_v02.py` adds typed schema, clock, ownership, and non-symmetric readout evidence; `tests/test_encoding_integration_v02.py` executes complete commands and artifact round trips.
+
+| Example                | Independent expected result                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Direct events / spikes | ON at step `1`, OFF at `3`; current `[0,1,0,-1,0]`, output `[0,1,0,0,0]`                                        |
+| Delta                  | Adjacent changes from six samples yield five rows; current `[0,1,-1,0,1]`, output `[0,1,0,0,1]`                 |
+| Population TTFS        | Strengths `[exp(-2),exp(-0.5),1,exp(-0.5),exp(-2)]`; indices `[4,2,0,2,4]` at `T=6`; current `[1,0,2,0,2,0]`    |
+| Rank                   | Values `[0.2,0.9,0.6,0.4]` yield feature spike indices `[3,0,1,2]`; ties preserve competition gaps              |
+| Burst                  | `3/5` gives `50-0.6*(50-10)=26 ms`; four events at `[0,26,52,78] ms`                                            |
+| Phase                  | `3/5` gives `(1-0.6)*100=40 ms`; events `[40,140,240] ms` in `250 ms`                                           |
+| Poisson                | Seed `7`, rate `6 Hz`, `dt=1 ms`, `T=1000`: occupied indices `[117,288,383,532,567]`; no expected-count forcing |
+
+Poisson unit evidence supplies narrow unit-exponential draws at the RNG boundary to distinguish actual continuous arrivals from occupied-bin sampling. Integration seed oracles were derived independently from PCG64 exponential draws and cumulative waiting-time sums. The second identical Poisson record in an advancing seed-7 stream occupies `[1,469,565,615,705,758,907]`, not the first record's indices. Population-Poisson has analogous separate per-channel and per-record oracles. Population-Bernoulli expected trains use independent seeded uniform draws against the stated Gaussian strengths, not the production encoder.
+
+The per-neuron-width integration uses two features, two centers, `sigmas=[[0.5,1],[2,0.5]]`, and non-symmetric weights `[[1,10,100,1000],[-2,-3,-5,-7]]`. At `T=9`, channel indices are `[0,3,1,0]`, producing nonzero current rows `[1001,-9]`, `[100,-5]`, and `[10,-3]` at steps `0`, `1`, and `3`. An all-ones network alone would not detect channel swaps.
+
+| Requirement group | Evidence                                                                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR02-001/002      | Exact shapes, Boolean/float64 ownership, raw/encoded width validation, optional clock and excluded endpoint                                  |
+| FR02-010/011      | Both direct input kinds, empty/unsorted/colliding events, adjacent threshold equality, no accumulation or leading row                        |
+| FR02-012/013      | Continuous Poisson draws, local RNG progression, Gaussian strengths, complete width matrices, all three output stages                        |
+| FR02-014/015/016  | Signed tied ranks, bounded/fractional bursts, phase origin and both zero policies                                                            |
+| FR02-020/021      | Real TOML and equivalent standalone flags, effective parameter-only overrides, reversible clipping, sigma replacement, invalid-option errors |
+| FR02-022/023      | All typed sequential records, no effects from bad late input, advancing seeds, full per-record configuration, five-array NPZ and inspection  |
+| FR02-024/030      | Thirteen runnable handwritten files, installed presets, updated public docs and cross-platform CI commands                                   |
+
+Run all focused extension evidence with:
+
+```bash
+pytest tests/test_encoding_v02.py tests/test_config_v02.py tests/test_encoding_integration_v02.py
+```
+
+Each new file is exercised through standalone encoding, a real configured simulation, its installed demo, and a two-record sequential simulation. Deterministic expectations and seeded oracles cover all five saved trace arrays and meaningful decoded outputs. Additional cases exercise both sigma forms, both phase zero policies, parameter-only changes, empty event records, invalid later records, and explicit channel labels separate from output neurons.
+
 ## Optional reference comparisons
 
 [`tests/reference/test_snntorch_lif.py`](../tests/reference/test_snntorch_lif.py) compares two deterministic dense LIF simulations with snnTorch `Leaky`: hard reset against `reset_mechanism="zero"` and soft reset against `reset_mechanism="subtract"`. Both cases compare the full dense-current, output-spike, and post-reset membrane traces.
@@ -130,11 +166,7 @@ A passing comparison shows agreement only for the selected aligned traces. It do
 
 ## Reproducibility limits
 
-Rate encoding uses an explicit seed or an injected local `numpy.random.Generator`; it never
-consumes NumPy's global random state. When a CLI rate override has neither a command-line seed nor
-an existing rate configuration seed, the CLI draws a 128-bit seed from operating-system entropy
-and constructs the local generator from it. The generated seed is printed and serialized before
-it is needed for replay. Deterministic encoders and the LIF simulation do not use randomness.
+Bernoulli and Poisson, including population outputs, use explicit seeds or injected local generators. When a CLI simulation switches to a stochastic mode or output stage without a supplied seed, it generates a 128-bit seed from operating-system entropy and records it. Standalone/TOML stochastic configurations require a seed. Deterministic encoders and LIF do not use randomness. Sequential records reset physical origins and membrane state while advancing the generator; the replay unit is the complete ordered dataset, not a later record's initial seed alone.
 
 The same SpikeLab SNN version, configuration, seed, Python version, NumPy version, and platform
 should reproduce the same output. Bit-for-bit reproducibility is not guaranteed across every
@@ -159,7 +191,7 @@ python -m build
 
 ## Release gate
 
-CI runs the required gate on Python 3.11 and 3.12 on Linux and Python 3.12 on Windows. It also executes every checked-in example, audits installed dependencies, builds both source and wheel distributions, installs the wheel into a clean environment, and exercises the installed quick start and handwritten demo. A `v*` candidate tag must match the version in `pyproject.toml`; successful candidate distributions are retained as CI verification artifacts. The workflow has no publication step, and `v0.1.0` will not be uploaded to PyPI.
+CI runs the required gate on Python 3.11 and 3.12 on Linux and Python 3.12 on Windows. It executes all thirteen handwritten files and existing Python examples, audits dependencies, builds source and wheel distributions, and exercises a clean installed wheel including expanded encoders. Candidate tags must match `pyproject.toml`. The workflow retains artifacts but has no publication step. Local Linux verification cannot establish a green Windows job; platform CI remains a separate required pre-tag check. Current implementation evidence is recorded in [the release task plan](plans/SPL02-001.md).
 
 ### Name collision check
 

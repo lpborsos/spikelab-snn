@@ -150,7 +150,10 @@ def test_loader_rejects_unknown_fields_instead_of_ignoring_typos(tmp_path: Path)
 
 
 def test_loader_reports_missing_required_field(tmp_path: Path) -> None:
-    path = _write_config(tmp_path, network="threshold = [0.1, 0.5]")
+    path = _write_config(
+        tmp_path,
+        network='threshold = 0.5\nbeta = 0.0\nreset_mode = "hard"\ninitial_membrane = 0.0',
+    )
 
     with pytest.raises(ConfigurationError, match=r"missing required field 'network.weights'"):
         load_config(path)

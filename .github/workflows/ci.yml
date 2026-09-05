@@ -60,6 +60,16 @@ jobs:
           python -m spikelab_snn simulate --config examples/handwritten-rate.toml --json
           python -m spikelab_snn simulate --config examples/handwritten-linear-latency.toml --json
           python -m spikelab_snn simulate --config examples/handwritten-reciprocal-latency.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-direct-events.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-direct-spikes.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-delta.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-poisson.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-population-linear-latency.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-population-rate.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-population-poisson.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-rank-order.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-burst.toml --json
+          python -m spikelab_snn simulate --config examples/handwritten-phase.toml --json
           python examples/rate_encoding.py
           python examples/reset_comparison.py
           python examples/inhibitory_weight.py
@@ -149,6 +159,9 @@ jobs:
         run: |
           .package-venv/bin/python -c "from spikelab_snn.encoding import RateEncoder; assert RateEncoder(seed=7).encode([0.4, 0.6], timesteps=10).shape == (10, 2)"
           .package-venv/bin/python -m spikelab_snn demo handwritten --json
+          .package-venv/bin/python -m spikelab_snn demo handwritten --encode direct --direct-input spikes --json
+          .package-venv/bin/python -m spikelab_snn demo handwritten --encode delta --json
+          .package-venv/bin/python -m spikelab_snn demo handwritten --encode population --output-encoder poisson --json
 
       - name: Retain candidate distributions
         uses: actions/upload-artifact@v4

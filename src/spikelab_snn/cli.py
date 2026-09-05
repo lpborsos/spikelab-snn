@@ -14,29 +14,28 @@ import numpy as np
 
 from spikelab_snn import __version__
 from spikelab_snn.config import (
-    EncoderConfig,
-    InputConfig,
+    EncoderType,
     LinearLatencyEncoderConfig,
     OutputConfig,
     RateEncoderConfig,
-    ReciprocalLatencyEncoderConfig,
     SimulationConfig,
-    SimulationSettings,
-    load_config,
+    encoder_seed,
+    encoder_to_dict,
+    input_metadata,
+    parse_config,
+    parse_encoder,
+    parse_input,
+    parse_settings,
+    read_config,
 )
+from spikelab_snn.configured import build_encoder, encode_input, run_config
 from spikelab_snn.decoding import FirstSpikeDecoder, SpikeCountDecoder
-from spikelab_snn.encoding import (
-    LinearLatencyEncoder,
-    RateEncoder,
-    ReciprocalLatencyEncoder,
-)
-from spikelab_snn.encoding.latency import NonPositivePolicy, OutOfRangePolicy, ZeroPolicy
 from spikelab_snn.exceptions import (
     ConfigurationError,
     SerializationError,
     SpikeLabSNNError,
 )
-from spikelab_snn.network import DenseLIFNetwork
+from spikelab_snn.presets import handwritten_config
 from spikelab_snn.sequential import iter_dataset_inputs, run_sequential_dataset
 from spikelab_snn.serialization import (
     ArtifactPaths,
@@ -44,202 +43,155 @@ from spikelab_snn.serialization import (
     load_result,
     save_result,
 )
-from spikelab_snn.simulation import simulate
 from spikelab_snn.types import ResetMode, SimulationResult, SpikeArray
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the complete command-line parser."""
     parser = argparse.ArgumentParser(
-        prog="spikelab-snn",
-        description="Inspect and run SpikeLab SNN simulations.",
+        prog="spikelab-snn", description="Inspect and run SpikeLab SNN simulations."
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     demo = commands.add_parser("demo", help="Run a bundled demonstration.")
     demo_commands = demo.add_subparsers(dest="demo", metavar="DEMO", required=True)
-    handwritten = demo_commands.add_parser(
-        "handwritten",
-        help="Run the corrected two-input, two-neuron example.",
-    )
+    handwritten = demo_commands.add_parser("handwritten", help="Run a complete teaching example.")
     handwritten.add_argument(
         "--output",
         type=Path,
         metavar="DIRECTORY",
-        help="Save artifacts in DIRECTORY; JSON and NPZ are the default formats.",
+        help="Save artifacts; JSON and NPZ are the default formats.",
     )
     handwritten.add_argument("--save-json", action="store_true", help="Save summary.json.")
     handwritten.add_argument("--save-npz", action="store_true", help="Save traces.npz.")
     handwritten.add_argument("--save-csv", action="store_true", help="Save trace CSV files.")
-    _add_simulation_encoder_arguments(handwritten)
+    handwritten.add_argument(
+        "--direct-input",
+        choices=("events", "spikes"),
+        help="Select the direct demonstration payload.",
+    )
+    _add_encoder_arguments(handwritten)
     _add_json_argument(handwritten)
     handwritten.set_defaults(handler=_demo_handwritten)
 
-    encode = commands.add_parser("encode", help="Encode static values as spike trains.")
+    encode = commands.add_parser("encode", help="Encode a typed input as Boolean spike trains.")
     encode_commands = encode.add_subparsers(dest="encoder", metavar="ENCODER", required=True)
-
-    rate = encode_commands.add_parser("rate", help="Use Bernoulli rate encoding.")
-    _add_encoding_arguments(rate)
-    rate.add_argument("--seed", type=int, required=True, help="Non-negative local RNG seed.")
-    rate.add_argument(
-        "--max-expected-value",
-        type=float,
-        help="Normalize values by this positive maximum before encoding.",
-    )
-    rate.add_argument(
-        "--clip",
-        action="store_true",
-        help="Explicitly clip probabilities to [0, 1].",
-    )
-    rate.set_defaults(handler=_encode_rate)
-
-    latency = encode_commands.add_parser("latency", help="Use deterministic latency encoding.")
-    _add_encoding_arguments(latency)
+    for mode in EncoderType:
+        command = encode_commands.add_parser(mode.value, help=f"Use {mode.value} encoding.")
+        command.add_argument("--config", type=Path, help="Read input, encoder and clock from TOML.")
+        _add_encoder_arguments(command, selection=False)
+        _add_json_argument(command)
+        command.set_defaults(handler=_encode)
+    latency = encode_commands.add_parser("latency", help="Use linear or reciprocal latency.")
     latency.add_argument(
         "--method",
         choices=("linear", "reciprocal"),
-        default="linear",
-        help="Latency formula to use (default: linear).",
+        help="Latency formula; defaults to configured mode or linear.",
     )
-    latency.add_argument("--scale", type=float, help="Positive reciprocal-latency scale.")
-    latency.add_argument(
-        "--min-expected-value",
-        type=float,
-        help="Linear-latency input range minimum (default: 0).",
-    )
-    latency.add_argument(
-        "--max-expected-value",
-        type=float,
-        help="Linear-latency input range maximum (default: 1).",
-    )
-    latency.add_argument(
-        "--zero-policy",
-        choices=tuple(policy.value for policy in ZeroPolicy),
-        default=ZeroPolicy.NONE.value,
-        help="Linear-latency behavior at the input range minimum (normalized zero).",
-    )
-    latency.add_argument(
-        "--out-of-range",
-        choices=tuple(policy.value for policy in OutOfRangePolicy),
-        default=OutOfRangePolicy.ERROR.value,
-        help="Reciprocal-latency behavior for spikes beyond the timeline.",
-    )
-    latency.add_argument(
-        "--non-positive",
-        choices=tuple(policy.value for policy in NonPositivePolicy),
-        default=NonPositivePolicy.NO_SPIKE.value,
-        help="Reciprocal-latency behavior for non-positive values.",
-    )
-    latency.set_defaults(handler=_encode_latency)
+    latency.add_argument("--config", type=Path, help="Read input, encoder and clock from TOML.")
+    _add_encoder_arguments(latency, selection=False)
+    _add_json_argument(latency)
+    latency.set_defaults(handler=_encode)
 
-    simulate_parser = commands.add_parser("simulate", help="Run a TOML-configured simulation.")
-    simulate_parser.add_argument(
-        "--config",
-        type=Path,
-        required=True,
-        metavar="FILE",
-        help="TOML simulation configuration.",
+    simulation = commands.add_parser("simulate", help="Run a TOML-configured simulation.")
+    simulation.add_argument("--config", type=Path, required=True, metavar="FILE")
+    dataset = simulation.add_mutually_exclusive_group()
+    dataset.add_argument(
+        "--inputs-json", metavar="JSON", help="Array of independent input records."
     )
-    dataset_input = simulate_parser.add_mutually_exclusive_group()
-    dataset_input.add_argument(
-        "--inputs-json",
-        metavar="JSON",
-        help="Process a JSON array of input vectors sequentially.",
-    )
-    dataset_input.add_argument(
+    dataset.add_argument(
         "--inputs-file",
         type=Path,
         metavar="PATH",
-        help="Process a .json/.jsonl dataset, or JSON Lines from '-' standard input.",
+        help="JSON/JSONL dataset, or '-' for standard input JSONL.",
     )
-    simulate_parser.add_argument("--csv", action="store_true", help="Also save trace CSV files.")
-    _add_simulation_encoder_arguments(simulate_parser)
-    _add_json_argument(simulate_parser)
-    simulate_parser.set_defaults(handler=_simulate_config)
+    simulation.add_argument("--csv", action="store_true", help="Also save trace CSV files.")
+    _add_encoder_arguments(simulation)
+    _add_json_argument(simulation)
+    simulation.set_defaults(handler=_simulate_config)
 
     inspect = commands.add_parser("inspect", help="Inspect a saved simulation result.")
-    inspect.add_argument(
-        "--result",
-        type=Path,
-        required=True,
-        metavar="DIRECTORY",
-        help="Directory containing summary.json and traces.npz.",
-    )
+    inspect.add_argument("--result", type=Path, required=True, metavar="DIRECTORY")
     _add_json_argument(inspect)
     inspect.set_defaults(handler=_inspect_result)
     return parser
 
 
-def _add_encoding_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--values",
-        type=float,
-        nargs="+",
-        required=True,
-        metavar="VALUE",
-        help="One or more static input values.",
-    )
-    parser.add_argument("--timesteps", type=int, required=True, help="Number of output timesteps.")
-    _add_json_argument(parser)
+_ENCODER_ALIASES = {
+    "linear": "linear_latency",
+    "linear-latency": "linear_latency",
+    "reciprocal": "reciprocal_latency",
+    "reciprocal-latency": "reciprocal_latency",
+    "temporal": "reciprocal_latency",
+    "rank-order": "rank_order",
+}
+_ENCODER_SCALARS = {
+    "seed": int,
+    "min_expected_value": float,
+    "max_expected_value": float,
+    "scale": float,
+    "delta_threshold": float,
+    "max_rate_hz": float,
+    "burst_spikes": int,
+    "isi_min_ms": float,
+    "isi_max_ms": float,
+    "period_ms": float,
+}
+_ENCODER_POLICIES = {
+    "zero_policy": ("none", "last", "period"),
+    "out_of_range": ("error", "clip", "no_spike"),
+    "non_positive": ("no_spike", "error"),
+}
 
 
-def _add_simulation_encoder_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--encode",
-        choices=(
-            "rate",
-            "linear",
-            "linear-latency",
-            "linear_latency",
-            "reciprocal",
-            "reciprocal-latency",
-            "reciprocal_latency",
-            "temporal",
-        ),
-        metavar="MODE",
-        help=(
-            "Override the configured encoder with rate, linear-latency, "
-            "reciprocal-latency, or temporal (an alias for reciprocal-latency)."
-        ),
+def _add_encoder_arguments(parser: argparse.ArgumentParser, *, selection: bool = True) -> None:
+    if selection:
+        parser.add_argument(
+            "--encode",
+            choices=tuple(EncoderType) + tuple(_ENCODER_ALIASES),
+            metavar="MODE",
+            help="Select an encoder; omitted fields retain TOML values.",
+        )
+    parser.add_argument("--timesteps", type=int, help="Positive number of output spike rows.")
+    parser.add_argument("--timestep-ms", type=float, help="Explicit positive physical bin width.")
+    payload = parser.add_mutually_exclusive_group()
+    payload.add_argument("--values", type=float, nargs="+", metavar="VALUE")
+    payload.add_argument("--samples-json", metavar="JSON", help="Delta samples shaped (T+1, F).")
+    payload.add_argument(
+        "--events-json", metavar="JSON", help="Signed time_ms/channel/polarity records."
     )
-    parser.add_argument(
-        "--seed",
-        type=int,
-        help="Local rate RNG seed; generated and reported when omitted.",
+    payload.add_argument(
+        "--spikes-json", metavar="JSON", help="Already-binned Boolean matrix (T, E)."
     )
-    parser.add_argument(
-        "--min-expected-value",
-        type=float,
-        help="Explicit linear-latency input range minimum.",
-    )
-    parser.add_argument(
-        "--max-expected-value",
-        type=float,
-        help="Explicit rate normalization maximum or linear-latency input range maximum.",
-    )
+    parser.add_argument("--channel-count", type=int, help="Source channel count for event input.")
+    for name, converter in _ENCODER_SCALARS.items():
+        parser.add_argument(f"--{name.replace('_', '-')}", type=converter)
+    for name, choices in _ENCODER_POLICIES.items():
+        parser.add_argument(f"--{name.replace('_', '-')}", choices=choices)
     parser.add_argument(
         "--clip",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         default=None,
-        help="Explicitly clip rate probabilities to [0, 1].",
-    )
-    parser.add_argument("--scale", type=float, help="Scale for reciprocal latency encoding.")
-    parser.add_argument(
-        "--zero-policy",
-        choices=tuple(policy.value for policy in ZeroPolicy),
-        help="Input range minimum (normalized zero) policy for linear latency encoding.",
+        help="Enable or disable configured Bernoulli clipping.",
     )
     parser.add_argument(
-        "--out-of-range",
-        choices=tuple(policy.value for policy in OutOfRangePolicy),
-        help="Out-of-range policy for reciprocal latency encoding.",
+        "--normalized",
+        action="store_true",
+        help="Clear an optional magnitude normalization maximum.",
     )
+    parser.add_argument("--centers", type=float, nargs="+", help="Ordered Gaussian centers.")
+    widths = parser.add_mutually_exclusive_group()
+    widths.add_argument("--sigma", type=float, help="One shared Gaussian width.")
+    widths.add_argument("--sigmas-json", metavar="JSON", help="Exact (F, K) Gaussian width matrix.")
     parser.add_argument(
-        "--non-positive",
-        choices=tuple(policy.value for policy in NonPositivePolicy),
-        help="Non-positive input policy for reciprocal latency encoding.",
+        "--output-encoder",
+        choices=("linear_latency", "linear", "rate", "poisson"),
+        help="Population temporal stage, separate from representation settings.",
     )
+    parser.add_argument("--output-seed", type=int)
+    parser.add_argument("--output-zero-policy", choices=("none", "last"))
+    parser.add_argument("--output-max-rate-hz", type=float)
 
 
 def _add_json_argument(parser: argparse.ArgumentParser) -> None:
@@ -278,10 +230,17 @@ def _print_error(error: Exception, *, exit_code: int) -> int:
 
 def _demo_handwritten(arguments: argparse.Namespace) -> None:
     output = _demo_output(arguments)
-    encoder_mode = _canonical_encoder(arguments.encode or "reciprocal")
-    config = _handwritten_config(output, encoder_mode=encoder_mode)
-    config = _with_encoder_override(config, arguments)
-    result = _run_config(config)
+    mode = _canonical_encoder(arguments.encode or "reciprocal_latency")
+    if arguments.direct_input is not None and mode != "direct":
+        raise ConfigurationError("--direct-input is only valid for the direct demonstration")
+    preset = handwritten_config(
+        mode,
+        population_output=arguments.output_encoder or "linear_latency",
+        direct_input=arguments.direct_input or "events",
+    )
+    document = replace(preset, output=output).as_dict()
+    config = parse_config(_merge_encoding_options(document, arguments, generate_seed=True))
+    result = run_config(config)
     paths = _save_configured_result(
         result,
         config,
@@ -308,132 +267,64 @@ def _demo_output(arguments: argparse.Namespace) -> OutputConfig:
     )
 
 
-def _handwritten_config(
-    output: OutputConfig,
-    *,
-    encoder_mode: str,
-) -> SimulationConfig:
-    if encoder_mode == "rate":
-        values = np.array([0.4, 0.6], dtype=np.float64)
-        encoder: EncoderConfig = RateEncoderConfig(seed=7)
-    elif encoder_mode == "linear":
-        values = np.array([2.0, 3.0], dtype=np.float64)
-        encoder = LinearLatencyEncoderConfig(
-            min_expected_value=0.0, max_expected_value=5.0, zero_policy=ZeroPolicy.LAST
+def _encode(arguments: argparse.Namespace) -> None:
+    document = {} if arguments.config is None else read_config(arguments.config)
+    if arguments.encoder == "latency":
+        configured_mode = _document_table(document, "encoder").get("type", "linear_latency")
+        selected = (
+            _canonical_encoder(arguments.method) if arguments.method else str(configured_mode)
         )
+        if selected not in {"linear_latency", "reciprocal_latency"}:
+            raise ConfigurationError("encode latency requires linear or reciprocal latency")
     else:
-        values = np.array([2.0, 3.0], dtype=np.float64)
-        encoder = ReciprocalLatencyEncoderConfig(scale=6.0)
-    return SimulationConfig(
-        simulation=SimulationSettings(6),
-        input=InputConfig(values),
-        encoder=encoder,
-        network=DenseLIFNetwork(
-            weights=np.array([[0.5, 1.5], [-1.0, 2.0]], dtype=np.float64),
-            threshold=np.array([0.1, 0.5], dtype=np.float64),
-            beta=np.array([0.5, 0.5], dtype=np.float64),
-            reset_mode=ResetMode.HARD,
-            initial_membrane=np.zeros(2, dtype=np.float64),
-        ),
-        output=output,
-    )
-
-
-def _encode_rate(arguments: argparse.Namespace) -> None:
-    encoder = RateEncoder(
-        seed=arguments.seed,
-        max_expected_value=arguments.max_expected_value,
-        clip=arguments.clip,
-    )
-    spikes = encoder.encode(arguments.values, arguments.timesteps)
-    report = _encoding_report(
-        encoder_type="rate",
-        values=arguments.values,
-        spikes=spikes,
-        seed=arguments.seed,
-    )
-    _emit_encoding_report(
-        report,
-        spikes,
-        settings=(("Encoding method", "Bernoulli"),),
-        json_output=arguments.json_output,
-    )
-
-
-def _encode_latency(arguments: argparse.Namespace) -> None:
-    if arguments.method == "linear":
-        if arguments.scale is not None:
-            raise ConfigurationError("--scale is only valid with --method reciprocal")
-        encoder = LinearLatencyEncoder(
-            min_expected_value=(
-                arguments.min_expected_value if arguments.min_expected_value is not None else 0.0
-            ),
-            max_expected_value=(
-                arguments.max_expected_value if arguments.max_expected_value is not None else 1.0
-            ),
-            zero_policy=arguments.zero_policy,
-        )
-        spikes = encoder.encode(arguments.values, arguments.timesteps)
-        encoder_type = "linear_latency"
-    else:
-        if arguments.min_expected_value is not None or arguments.max_expected_value is not None:
-            raise ConfigurationError(
-                "--min-expected-value and --max-expected-value are only valid with --method linear"
-            )
-        if arguments.scale is None:
-            raise ConfigurationError("--scale is required with --method reciprocal")
-        spikes = ReciprocalLatencyEncoder(
-            scale=arguments.scale,
-            out_of_range_policy=arguments.out_of_range,
-            non_positive_policy=arguments.non_positive,
-        ).encode(arguments.values, arguments.timesteps)
-        encoder_type = "reciprocal_latency"
-    report = _encoding_report(
-        encoder_type=encoder_type,
-        values=arguments.values,
-        spikes=spikes,
-        seed=None,
-    )
-    settings: tuple[tuple[str, object], ...]
-    if arguments.method == "linear":
-        report["min_expected_value"] = encoder.min_expected_value
-        report["max_expected_value"] = encoder.max_expected_value
-        settings = (
-            ("Min expected value", encoder.min_expected_value),
-            ("Max expected value", encoder.max_expected_value),
-            ("Zero policy", arguments.zero_policy),
-        )
-    else:
-        settings = (("Scale", arguments.scale),)
-    _emit_encoding_report(
-        report,
-        spikes,
-        settings=settings,
-        json_output=arguments.json_output,
-    )
-
-
-def _encoding_report(
-    *,
-    encoder_type: str,
-    values: Sequence[float],
-    spikes: SpikeArray,
-    seed: int | None,
-) -> dict[str, object]:
-    return {
-        "encoder_type": encoder_type,
-        "raw_input_values": list(values),
+        selected = arguments.encoder
+    document = _merge_encoding_options(document, arguments, selected=selected)
+    settings = parse_settings(_document_table(document, "simulation"))
+    payload = parse_input(_document_table(document, "input"))
+    encoder_config = parse_encoder(_document_table(document, "encoder"))
+    metadata = input_metadata(encoder_config, payload, settings)
+    spikes = encode_input(build_encoder(encoder_config, settings), payload, settings.timesteps)
+    effective_encoder = encoder_to_dict(encoder_config)
+    report: dict[str, object] = {
+        "encoder_type": encoder_config.type.value,
+        "raw_input_values": None if payload.values is None else payload.values.tolist(),
+        "raw_input": payload.as_dict(),
+        "input_metadata": metadata,
+        "effective_encoder": effective_encoder,
+        "configuration": {
+            "simulation": settings.as_dict(),
+            "input": payload.as_dict(),
+            "encoder": effective_encoder,
+            "input_metadata": metadata,
+        },
         "shape": list(spikes.shape),
         "spikes": spikes.astype(np.uint8).tolist(),
         "package_version": __version__,
-        "seed": seed,
+        "seed": encoder_seed(encoder_config),
     }
+    if isinstance(encoder_config, LinearLatencyEncoderConfig):
+        report["min_expected_value"] = encoder_config.min_expected_value
+        report["max_expected_value"] = encoder_config.max_expected_value
+    _emit_encoding_report(
+        report,
+        spikes,
+        settings=tuple(
+            (key.replace("_", " ").capitalize(), value)
+            for key, value in effective_encoder.items()
+            if key != "type"
+        ),
+        json_output=arguments.json_output,
+    )
 
 
 def _simulate_config(arguments: argparse.Namespace) -> None:
-    config = _with_encoder_override(load_config(arguments.config), arguments)
+    document = _merge_encoding_options(read_config(arguments.config), arguments, generate_seed=True)
+    try:
+        config = parse_config(document)
+    except SpikeLabSNNError as error:
+        raise ConfigurationError(f"{arguments.config}: {error}") from error
     if arguments.inputs_json is None and arguments.inputs_file is None:
-        result = _run_config(config)
+        result = run_config(config)
         paths = _save_configured_result(
             result,
             config,
@@ -450,7 +341,7 @@ def _simulate_config(arguments: argparse.Namespace) -> None:
         inputs_json=arguments.inputs_json,
         inputs_file=arguments.inputs_file,
         stdin=sys.stdin,
-        expected_features=int(config.network.weights.shape[1]),
+        expected_features=config.input.features,
     )
     timeline_table = (
         None if arguments.json_output else _SequentialTimelineTable(config, save_csv=arguments.csv)
@@ -477,160 +368,106 @@ def _simulate_config(arguments: argparse.Namespace) -> None:
         _print_dataset_summary(summary, config)
 
 
-def _with_encoder_override(
-    config: SimulationConfig,
-    arguments: argparse.Namespace,
-) -> SimulationConfig:
-    selected = arguments.encode
-    provided = {
-        name
-        for name in (
-            "seed",
-            "min_expected_value",
-            "max_expected_value",
-            "clip",
-            "scale",
-            "zero_policy",
-            "out_of_range",
-            "non_positive",
-        )
-        if getattr(arguments, name) is not None
-    }
-    if selected is None:
-        if provided:
-            option = _override_option_name(next(iter(sorted(provided))))
-            raise ConfigurationError(f"{option} requires --encode")
-        return config
+def _document_table(document: Mapping[str, object], name: str) -> dict[str, object]:
+    value = document.get(name, {})
+    if not isinstance(value, dict):
+        raise ConfigurationError(f"{name} must be a table")
+    return dict(value)
 
-    mode = _canonical_encoder(selected)
-    current = config.encoder
-    if mode == "rate":
-        _reject_override_options(provided, {"seed", "max_expected_value", "clip"}, mode)
-        seed = arguments.seed
-        if seed is None and isinstance(current, RateEncoderConfig):
-            seed = current.seed
-        if seed is None:
-            seed = secrets.randbits(128)
-        max_expected_value = arguments.max_expected_value
-        if max_expected_value is None and isinstance(current, RateEncoderConfig):
-            max_expected_value = current.max_expected_value
-        clip = arguments.clip
-        if clip is None:
-            clip = current.clip if isinstance(current, RateEncoderConfig) else False
-        encoder: EncoderConfig = RateEncoderConfig(
-            seed=seed,
-            max_expected_value=max_expected_value,
-            clip=clip,
+
+def _json_payload(value: str, *, option: str) -> object:
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError as error:
+        raise ConfigurationError(f"{option}: malformed JSON: {error}") from error
+
+
+def _merge_encoding_options(
+    document: dict[str, object],
+    arguments: argparse.Namespace,
+    *,
+    selected: str | None = None,
+    generate_seed: bool = False,
+) -> dict[str, object]:
+    result = dict(document)
+    current = _document_table(document, "encoder")
+    explicit_mode = selected or getattr(arguments, "encode", None)
+    mode = _canonical_encoder(explicit_mode) if explicit_mode else current.get("type")
+    if mode is None:
+        raise ConfigurationError("encoder.type is required")
+    if not isinstance(mode, str):
+        raise ConfigurationError("encoder.type must be a supported mode name")
+    switching = mode != current.get("type")
+    encoder: dict[str, object] = {"type": mode} if switching else current
+    for name in (*_ENCODER_SCALARS, *_ENCODER_POLICIES, "clip", "centers"):
+        value = getattr(arguments, name)
+        if value is not None:
+            encoder[name] = value
+    if arguments.normalized:
+        if mode not in {"rate", "poisson", "burst", "phase"}:
+            raise ConfigurationError("--normalized requires an optional-magnitude encoder")
+        if arguments.max_expected_value is not None:
+            raise ConfigurationError("--normalized and --max-expected-value are mutually exclusive")
+        encoder.pop("max_expected_value", None)
+    if arguments.sigma is not None:
+        encoder.pop("sigmas", None)
+        encoder["sigma"] = arguments.sigma
+    if arguments.sigmas_json is not None:
+        encoder.pop("sigma", None)
+        encoder["sigmas"] = _json_payload(arguments.sigmas_json, option="--sigmas-json")
+    output_options = {
+        key: getattr(arguments, f"output_{key}")
+        for key in ("seed", "zero_policy", "max_rate_hz")
+        if getattr(arguments, f"output_{key}") is not None
+    }
+    if arguments.output_encoder is not None or output_options:
+        if mode != "population":
+            raise ConfigurationError("--output-* encoder options require population encoding")
+        stage = _document_table(encoder, "output")
+        output_mode = (
+            _canonical_encoder(arguments.output_encoder)
+            if arguments.output_encoder is not None
+            else stage.get("type")
         )
-    elif mode == "linear":
-        _reject_override_options(
-            provided, {"zero_policy", "min_expected_value", "max_expected_value"}, mode
-        )
-        zero_policy = arguments.zero_policy
-        if zero_policy is None:
-            zero_policy = (
-                current.zero_policy
-                if isinstance(current, LinearLatencyEncoderConfig)
-                else ZeroPolicy.NONE
-            )
-        min_expected_value = arguments.min_expected_value
-        if min_expected_value is None:
-            min_expected_value = (
-                current.min_expected_value
-                if isinstance(current, LinearLatencyEncoderConfig)
-                else 0.0
-            )
-        max_expected_value = arguments.max_expected_value
-        if max_expected_value is None:
-            max_expected_value = (
-                current.max_expected_value
-                if isinstance(current, LinearLatencyEncoderConfig)
-                else 1.0
-            )
-        encoder = LinearLatencyEncoderConfig(
-            min_expected_value=min_expected_value,
-            max_expected_value=max_expected_value,
-            zero_policy=zero_policy,
-        )
-    else:
-        _reject_override_options(
-            provided,
-            {"scale", "out_of_range", "non_positive"},
-            mode,
-        )
-        scale = arguments.scale
-        if scale is None and isinstance(current, ReciprocalLatencyEncoderConfig):
-            scale = current.scale
-        if scale is None:
-            raise ConfigurationError(
-                "--scale is required when --encode reciprocal-latency replaces the encoder"
-            )
-        out_of_range = arguments.out_of_range
-        if out_of_range is None:
-            out_of_range = (
-                current.out_of_range
-                if isinstance(current, ReciprocalLatencyEncoderConfig)
-                else OutOfRangePolicy.ERROR
-            )
-        non_positive = arguments.non_positive
-        if non_positive is None:
-            non_positive = (
-                current.non_positive
-                if isinstance(current, ReciprocalLatencyEncoderConfig)
-                else NonPositivePolicy.NO_SPIKE
-            )
-        encoder = ReciprocalLatencyEncoderConfig(
-            scale=scale,
-            out_of_range=out_of_range,
-            non_positive=non_positive,
-        )
-    return replace(config, encoder=encoder)
+        stage_switch = output_mode != stage.get("type")
+        if stage_switch:
+            stage = {"type": output_mode}
+        stage.update(output_options)
+        if (
+            generate_seed
+            and stage_switch
+            and output_mode in {"rate", "poisson"}
+            and "seed" not in stage
+        ):
+            stage["seed"] = secrets.randbits(128)
+        encoder["output"] = stage
+    if generate_seed and switching and mode in {"rate", "poisson"} and "seed" not in encoder:
+        encoder["seed"] = secrets.randbits(128)
+    result["encoder"] = encoder
+    settings = _document_table(document, "simulation")
+    for name in ("timesteps", "timestep_ms"):
+        value = getattr(arguments, name)
+        if value is not None:
+            settings[name] = value
+    result["simulation"] = settings
+    payload = _document_table(document, "input")
+    if arguments.values is not None:
+        payload = {"values": arguments.values}
+    for name in ("samples", "events", "spikes"):
+        value = getattr(arguments, f"{name}_json")
+        if value is not None:
+            count = payload.get("channel_count")
+            payload = {name: _json_payload(value, option=f"--{name}-json")}
+            if name == "events" and count is not None:
+                payload["channel_count"] = count
+    if arguments.channel_count is not None:
+        payload["channel_count"] = arguments.channel_count
+    result["input"] = payload
+    return result
 
 
 def _canonical_encoder(value: str) -> str:
-    if value == "rate":
-        return "rate"
-    if value in {"linear", "linear-latency", "linear_latency"}:
-        return "linear"
-    return "reciprocal"
-
-
-def _reject_override_options(
-    provided: set[str],
-    allowed: set[str],
-    mode: str,
-) -> None:
-    invalid = provided - allowed
-    if invalid:
-        name = sorted(invalid)[0]
-        raise ConfigurationError(f"{_override_option_name(name)} is not valid with --encode {mode}")
-
-
-def _override_option_name(name: str) -> str:
-    return f"--{name.replace('_', '-')}"
-
-
-def _run_config(config: SimulationConfig) -> SimulationResult:
-    encoder_config = config.encoder
-    if isinstance(encoder_config, RateEncoderConfig):
-        input_spikes = RateEncoder(
-            seed=encoder_config.seed,
-            max_expected_value=encoder_config.max_expected_value,
-            clip=encoder_config.clip,
-        ).encode(config.input.values, config.simulation.timesteps)
-    elif isinstance(encoder_config, LinearLatencyEncoderConfig):
-        input_spikes = LinearLatencyEncoder(
-            min_expected_value=encoder_config.min_expected_value,
-            max_expected_value=encoder_config.max_expected_value,
-            zero_policy=encoder_config.zero_policy,
-        ).encode(config.input.values, config.simulation.timesteps)
-    else:
-        input_spikes = ReciprocalLatencyEncoder(
-            scale=encoder_config.scale,
-            out_of_range_policy=encoder_config.out_of_range,
-            non_positive_policy=encoder_config.non_positive,
-        ).encode(config.input.values, config.simulation.timesteps)
-    return simulate(input_spikes, config.network)
+    return _ENCODER_ALIASES.get(value, value)
 
 
 def _save_configured_result(
@@ -655,9 +492,7 @@ def _save_configured_result(
 
 
 def _config_seed(config: SimulationConfig) -> int | None:
-    if isinstance(config.encoder, RateEncoderConfig):
-        return config.encoder.seed
-    return None
+    return encoder_seed(config.encoder)
 
 
 def _simulation_report(
@@ -670,7 +505,11 @@ def _simulation_report(
     network = config.network
     report: dict[str, object] = {
         "encoder_type": config.encoder.type.value,
-        "raw_input_values": config.input.values.tolist(),
+        "raw_input_values": None if config.input.values is None else config.input.values.tolist(),
+        "raw_input": config.input.as_dict(),
+        "input_metadata": config.input_metadata(),
+        "effective_encoder": encoder_to_dict(config.encoder),
+        "configuration": config.as_dict(),
         "input_shape": list(result.input_spikes.shape),
         "output_shape": list(result.output_spikes.shape),
         "network_dimensions": {
@@ -719,7 +558,9 @@ def _inspect_result(arguments: argparse.Namespace) -> None:
     configuration = summary.get("configuration")
     values: Sequence[object] = ()
     encoder_type: object = "unknown"
+    metadata: object = None
     if isinstance(configuration, Mapping):
+        metadata = configuration.get("input_metadata")
         input_config = configuration.get("input")
         if isinstance(input_config, Mapping):
             configured_values = input_config.get("values")
@@ -736,6 +577,7 @@ def _inspect_result(arguments: argparse.Namespace) -> None:
         output_spikes=result.output_spikes,
         spike_counts=summary["spike_counts"],
         first_spike_times=summary["first_spike_times"],
+        metadata=metadata,
     )
     print()
     _print_table(
@@ -751,6 +593,15 @@ def _inspect_result(arguments: argparse.Namespace) -> None:
         ),
         flush=True,
     )
+    if isinstance(configuration, Mapping):
+        _print_metadata_table(
+            _encoding_metadata_rows(
+                {
+                    "effective_encoder": configuration.get("encoder"),
+                    "input_metadata": metadata,
+                }
+            )
+        )
 
 
 def _emit_encoding_report(
@@ -775,11 +626,13 @@ def _emit_encoding_report(
         output_spikes=None,
         spike_counts=counts,
         first_spike_times=first_spikes,
+        metadata=report.get("input_metadata"),
     )
     _print_metadata_table(
         (
             ("Encoder", _encoder_label(report["encoder_type"])),
             *settings,
+            *_encoding_metadata_rows(report),
             ("Timeline shape", report["shape"]),
             ("Seed", report["seed"]),
             ("Package version", report["package_version"]),
@@ -803,6 +656,7 @@ def _emit_simulation_report(
         output_spikes=result.output_spikes,
         spike_counts=report["spike_counts"],
         first_spike_times=report["first_spike_times"],
+        metadata=report.get("input_metadata"),
     )
     _print_metadata_table(
         (
@@ -826,6 +680,7 @@ def _emit_simulation_report(
             ("Update", report["update_convention"]),
             ("Package version", report["package_version"]),
             ("Seed", report["seed"]),
+            *_encoding_metadata_rows(report),
         )
     )
     _print_artifact_table(report["artifact_paths"])
@@ -856,8 +711,29 @@ class _SequentialTimelineTable:
             max(len(self._HEADERS[6]), len(artifact_names)),
         )
         self._opened = False
+        self._metadata_printed = False
 
     def emit(self, report: Mapping[str, object], result: SimulationResult) -> None:
+        metadata = report.get("input_metadata")
+        expanded = _needs_channel_layout(metadata)
+        physical = isinstance(metadata, Mapping) and metadata.get("timestep_ms") is not None
+        if not self._metadata_printed and (expanded or physical):
+            _print_metadata_table(_encoding_metadata_rows(report))
+            self._metadata_printed = True
+        if expanded:
+            sample_index = report["sample_index"]
+            assert isinstance(sample_index, int)
+            _print_timeline_table(
+                sample_index=sample_index,
+                values=report["raw_input_values"],
+                input_spikes=result.input_spikes,
+                output_spikes=result.output_spikes,
+                spike_counts=report["spike_counts"],
+                first_spike_times=report["first_spike_times"],
+                metadata=metadata,
+            )
+            _print_artifact_table(report["artifact_paths"])
+            return
         if not self._opened:
             border = _table_border(self._widths)
             print(border)
@@ -924,7 +800,17 @@ def _print_timeline_table(
     output_spikes: SpikeArray | None,
     spike_counts: object,
     first_spike_times: object,
+    metadata: object = None,
 ) -> None:
+    if _needs_channel_layout(metadata):
+        _print_channel_tables(
+            sample_index=sample_index,
+            values=values,
+            input_spikes=input_spikes,
+            output_spikes=output_spikes,
+            metadata=metadata,
+        )
+        return
     rows = _timeline_rows(
         sample_index=sample_index,
         values=values,
@@ -945,6 +831,93 @@ def _print_timeline_table(
         rows,
         flush=True,
     )
+
+
+def _needs_channel_layout(metadata: object) -> bool:
+    if not isinstance(metadata, Mapping):
+        return False
+    if metadata.get("input_kind") in {"events", "samples", "spikes"}:
+        return True
+    channels = metadata.get("channel_map")
+    return isinstance(channels, list) and any(
+        isinstance(channel, Mapping) and "center_index" in channel for channel in channels
+    )
+
+
+def _print_channel_tables(
+    *,
+    sample_index: int,
+    values: object,
+    input_spikes: SpikeArray,
+    output_spikes: SpikeArray | None,
+    metadata: object,
+) -> None:
+    assert isinstance(metadata, Mapping)
+    channels = metadata.get("channel_map", [])
+    assert isinstance(channels, list)
+    raw = values if isinstance(values, list) else []
+    rows: list[tuple[object, ...]] = []
+    for index, timeline in enumerate(input_spikes.T):
+        channel = channels[index] if index < len(channels) else {}
+        feature = channel.get("feature")
+        value = raw[feature] if isinstance(feature, int) and 0 <= feature < len(raw) else "N/A"
+        times = np.flatnonzero(timeline)
+        rows.append(
+            (
+                sample_index,
+                channel.get("label", f"channel[{index}]"),
+                value,
+                timeline.astype(np.uint8).tolist(),
+                int(times.size),
+                int(times[0]) if times.size else None,
+            )
+        )
+    _print_table(
+        (
+            "SAMPLE ID",
+            "INPUT CHANNEL",
+            "FEATURE VALUE",
+            "INPUT TIMELINE",
+            "SPIKE COUNT",
+            "FIRST SPIKE (STEP)",
+        ),
+        rows,
+        flush=True,
+    )
+    if output_spikes is not None:
+        outputs: list[tuple[object, ...]] = []
+        for index, timeline in enumerate(output_spikes.T):
+            times = np.flatnonzero(timeline)
+            outputs.append(
+                (
+                    sample_index,
+                    f"neuron[{index}]",
+                    timeline.astype(np.uint8).tolist(),
+                    int(times.size),
+                    int(times[0]) if times.size else None,
+                )
+            )
+        _print_table(
+            ("SAMPLE ID", "OUTPUT NEURON", "OUTPUT TIMELINE", "SPIKE COUNT", "FIRST SPIKE (STEP)"),
+            outputs,
+            flush=True,
+        )
+
+
+def _encoding_metadata_rows(report: Mapping[str, object]) -> tuple[tuple[str, object], ...]:
+    rows: list[tuple[str, object]] = [("Effective encoder", report.get("effective_encoder"))]
+    metadata = report.get("input_metadata")
+    if isinstance(metadata, Mapping):
+        rows.extend(
+            (
+                ("Input kind", metadata.get("input_kind")),
+                ("Raw features", metadata.get("raw_feature_count")),
+                ("Encoded channels", metadata.get("encoded_channel_count")),
+                ("Timestep (ms)", metadata.get("timestep_ms")),
+                ("Duration (ms)", metadata.get("duration_ms")),
+            )
+        )
+    return tuple(rows)
 
 
 def _timeline_rows(
@@ -1041,7 +1014,7 @@ def _network_label(value: object) -> object:
         inputs = value.get("input_features")
         outputs = value.get("output_neurons")
         if isinstance(inputs, int) and isinstance(outputs, int):
-            return f"{inputs} input features -> {outputs} output neurons"
+            return f"{inputs} input channels -> {outputs} output neurons"
     return value
 
 

@@ -94,7 +94,7 @@ def as_float_array(
     """Create an owned, C-contiguous float64 array and validate its boundary contract."""
     try:
         array = np.array(values, dtype=np.float64, order="C", copy=True)
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
         raise ConfigurationError(f"{name} must contain numeric values") from error
 
     if ndim is not None:

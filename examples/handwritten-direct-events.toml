@@ -1,0 +1,24 @@
+[simulation]
+timesteps = 5
+timestep_ms = 10
+
+[input]
+events = [{ time_ms = 10, channel = 0, polarity = 1 }, { time_ms = 30, channel = 0, polarity = -1 }]
+channel_count = 1
+
+[encoder]
+type = "direct"
+
+[network]
+weights = [[1, -1]]
+threshold = [0.5]
+beta = [0]
+reset_mode = "hard"
+initial_membrane = [0]
+
+[output]
+directory = "artifacts/handwritten-direct-events"
+save_json = true
+save_npz = true
+save_plots = false
+

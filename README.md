@@ -6,20 +6,22 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
 
-> **Status:** Preparing the `v0.1.0` release candidate. The core simulator, CLI, executable examples, mathematical verification, and documentation are complete; the candidate tag follows a green cross-platform quality gate.
+> **Status:** Preparing the `v0.2.0` encoding release candidate. The original LIF and three encoder conventions are preserved. Tagging and publication remain separate release actions.
 
 ## Features
 
-- Seeded Bernoulli rate encoding and deterministic linear or reciprocal latency encoding.
-- Dense weighted projection with explicit `(output_neurons, input_features)` orientation.
+- Bernoulli rate, linear/reciprocal latency, direct events or Boolean spikes, adjacent delta, continuous-arrival Poisson, Gaussian population, rank-order, burst, and phase encoding.
+- Explicit raw features `F` versus encoded channels `E`; weights have shape `(output_neurons, E)`.
 - Vectorized discrete LIF updates with hard or soft reset.
 - Immutable, time-major traces for current, membrane state, and output spikes.
 - Spike-count and first-spike decoding with explicit tie metadata.
 - Validated TOML configuration, CLI execution, JSON/NPZ serialization, optional CSV export, and headless Matplotlib visualization.
+- Independent sampled/event/spike dataset records, complete input prevalidation, and advancing local RNG streams.
+- Optional physical encoder timing in milliseconds; no implicit physical timestep or change to per-step LIF decay.
 
 ## Non-goals
 
-The `v0.1.0` MVP does not include training, recurrent networks, multiple layers, batching, GPU execution, biological-unit modeling, hardware energy measurement, or a generic plugin system. It makes no claim of biological fidelity or general-purpose SNN framework completeness.
+The `v0.2.0` release does not include training, recurrent networks, multiple layers, batching, GPU execution, biological-unit membrane modeling, hardware energy measurement, or a generic plugin system. It makes no claim of biological fidelity or general-purpose SNN framework completeness.
 
 ## Installation
 
@@ -137,28 +139,15 @@ print(config.encoder.type)
 print(config.network.weights)
 ```
 
-`load_config` accepts the `simulation`, `input`, `encoder`, `network`, and `output` tables shown
-in the three `examples/handwritten-*.toml` configurations. Encoder types are `rate`,
-`linear_latency`, and `reciprocal_latency`; each accepts only its own settings. Missing fields,
-unknown fields, invalid enum values, invalid arrays, malformed TOML, and file errors raise
-`ConfigurationError` with the configuration path and relevant field context. Loaded input and
-network arrays are owned, read-only `float64` values.
+`load_config` accepts the `simulation`, `input`, `encoder`, `network`, and `output` tables shown in `examples/handwritten-*.toml`. Each encoder accepts only its own settings. Input selects exactly one of `values`, `samples`, `events` with `channel_count`, or Boolean `spikes`. Missing or unknown fields, invalid enums/arrays, malformed TOML, and file errors raise `ConfigurationError` with source context. Stored arrays are owned and read-only; numeric inputs use `float64`, spikes use `bool`.
 
 Serialize a completed result as human-readable metadata and lossless traces:
 
 ```python
-from spikelab_snn.encoding import ReciprocalLatencyEncoder
+from spikelab_snn.configured import run_config
 from spikelab_snn.serialization import load_result, save_result
 
-encoder = ReciprocalLatencyEncoder(
-    scale=config.encoder.scale,
-    non_positive_policy=config.encoder.non_positive,
-    out_of_range_policy=config.encoder.out_of_range,
-)
-configured_result = simulate(
-    encoder.encode(config.input.values, config.simulation.timesteps),
-    config.network,
-)
+configured_result = run_config(config)
 paths = save_result(
     configured_result,
     config.output.directory,
@@ -238,43 +227,43 @@ spikelab-snn simulate --config examples/handwritten-reciprocal-latency.toml
 spikelab-snn inspect --result <artifact-directory-printed-by-simulate>
 ```
 
-Successful commands use descriptive ASCII tables by default. Timeline tables transpose the
-time-major arrays for presentation only: each `S<sample>-T<timeline>` row shows one input value,
-its input spike timeline, the corresponding output timeline, spike count, and first-spike time.
-Single simulations place settings and full artifact paths in separate tables. Sequential human
-output streams every sample into one timeline table, lists artifact filenames only on the first
-row for each sample, and prints the artifact root once in the run summary. Add `--json` to any
-leaf command for undecorated machine-readable output.
+Successful commands use ASCII tables; `--json` produces undecorated machine-readable output. Timeline presentation transposes arrays only for display. Expanded inputs use explicit `feature[i].ON`, `feature[i].OFF`, or `feature[i].center[j]` labels in an input table separate from output-neuron timelines. Already-binned columns use identity `channel[i]` labels and do not invent source features. First-spike times remain zero-based step indices.
 
-Both encoding families are available. The standalone `encode rate` and `encode latency` commands
-stop after producing input spike timelines. Simulation commands also accept
-`--encode rate|linear-latency|reciprocal-latency`; `temporal` is an alias for reciprocal latency.
-The override applies to the complete network simulation, including sequential datasets, reports,
-and serialized configuration metadata.
+Every canonical encoder is available as `encode MODE --config FILE` or through explicit CLI input and parameters. `encode latency --method linear|reciprocal` remains supported. Simulation accepts `--encode MODE`; `linear`, `linear-latency`, `reciprocal`, `reciprocal-latency`, and `temporal` retain their aliases.
 
-Mode-specific options remain explicit: use `--seed`, `--max-expected-value`, and `--clip` for
-rate encoding; `--min-expected-value`, `--max-expected-value`, and `--zero-policy` for linear
-latency; and `--scale`, `--out-of-range`, and `--non-positive` for reciprocal latency.
-On `simulate` and `demo handwritten`, options without `--encode`, or options belonging to a
-different mode, are rejected. When a rate override has no command-line or configured seed, the
-CLI generates a 128-bit seed from operating-system entropy, reports it, and stores it in artifact
-metadata. Supplying that seed reproduces the same rate encoding. A reciprocal-latency override
-still requires `--scale` when the underlying configuration does not provide one.
+| Mode                 | Method-specific CLI settings                                                      |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `rate`               | `--seed`, optional `--max-expected-value`, `--clip` / `--no-clip`                 |
+| `linear_latency`     | `--min-expected-value`, `--max-expected-value`, \`--zero-policy none              |
+| `reciprocal_latency` | `--scale`, `--out-of-range`, `--non-positive`                                     |
+| `direct`             | `--events-json` with `--channel-count`, or `--spikes-json`                        |
+| `delta`              | `--samples-json`, `--delta-threshold`                                             |
+| `poisson`            | `--seed`, `--max-rate-hz`, optional `--max-expected-value`                        |
+| `population`         | `--centers`, either `--sigma` or `--sigmas-json`, `--output-encoder`              |
+| `rank_order`         | No method-specific settings                                                       |
+| `burst`              | `--burst-spikes`, `--isi-min-ms`, `--isi-max-ms`, optional `--max-expected-value` |
+| `phase`              | `--period-ms`, \`--zero-policy none                                               |
 
-The standalone `encode latency --method linear` command defaults to bounds `0.0` and `1.0`.
-For `simulate --encode linear-latency` and `demo handwritten --encode linear-latency`, omitted
-bounds retain the underlying linear configuration or preset values; changing only one bound
-does not reset the other. Switching a non-linear configuration to linear latency starts from
-the `[0.0, 1.0]` defaults before applying supplied bounds. Both effective bounds are serialized.
+Population output is exactly `linear_latency`, `rate`, or `poisson`. Its separate settings are `--output-zero-policy`, `--output-seed`, and `--output-max-rate-hz`, accepted only by their applicable stage. Gaussian width defaults to scalar `1.0`; `--sigmas-json` is an exact `(F, K)` matrix, not a broadcast vector.
 
-Rate simulation settings tables show the effective `Max expected value`. Linear-latency settings
-tables show both `Min expected value` and `Max expected value`, including values loaded from
-configuration or supplied through CLI overrides.
+Explicit CLI values override TOML values. Omitted fields retain their configured values within the same mode, without repeating `--encode`. Mode switches discard old encoder settings, then apply defaults and require missing mandatory fields. `--no-clip` reverses configured clipping. For optional-magnitude methods, `--normalized` clears `max_expected_value`; it is not applicable to fixed-range TTFS or population responses. Supplying a width form replaces the other configured form, but explicitly passing both is an error. Irrelevant flags are rejected rather than ignored.
 
-The handwritten command provides complete simulation presets: reciprocal latency (also selected
-by `temporal`) uses `[2,3]` with scale 6, while rate uses `[0.4,0.6]` with seed 7. Linear latency
-uses raw `[2,3]` with range `[0,5]` and `zero_policy="last"`. Supplying only `--encode` is sufficient for
-every handwritten encoder mode.
+Static methods use `--values`. Delta consumes `(T+1, F)` samples and emits `T` transitions with no leading silent row. ON/OFF expansion is feature-major, ON first. Population emits `E=F*K` columns in feature-major center order. Weights must explicitly match `E`; they are never replicated and polarity does not assign weight signs.
+
+`--timesteps` controls output rows. `--timestep-ms` is required for events, Poisson, burst, phase, and population-Poisson. It has no default. An event at `time_ms` uses bin `floor(time_ms / timestep_ms)` in the half-open window `[0, T*dt)`. Boolean collisions merge. LIF `beta` is still per-step, not converted from a time constant.
+
+```bash
+spikelab-snn encode delta --samples-json '[[0],[0.5],[0.25]]' --delta-threshold 0.5 --timesteps 2 --json
+spikelab-snn encode direct --events-json '[{"time_ms":10,"channel":0,"polarity":1}]' --channel-count 1 --timestep-ms 10 --timesteps 5 --json
+spikelab-snn encode poisson --values 3 --max-expected-value 5 --max-rate-hz 10 --seed 7 --timestep-ms 1 --timesteps 1000 --json
+spikelab-snn encode population --config examples/handwritten-population-linear-latency.toml --sigmas-json '[[0.5,1,2,1,0.5]]' --json
+spikelab-snn simulate --config examples/handwritten-delta.toml --delta-threshold 0.75 --json
+spikelab-snn simulate --config examples/handwritten-phase.toml --values 0 --zero-policy period --json
+spikelab-snn demo handwritten --encode direct --direct-input spikes --json
+spikelab-snn demo handwritten --encode population --output-encoder poisson --json
+```
+
+The demo contains complete installed presets for every mode and population output. Existing rate uses `[0.4,0.6]`, seed `7`; linear uses raw `[2,3]`, range `[0,5]`, zero policy `last`; reciprocal uses `[2,3]`, scale `6`. A stochastic simulation mode/stage switch without a supplied seed generates and reports a 128-bit local seed. Standalone encoding and TOML require the stochastic seed explicitly.
 
 The handwritten demo runs without files or network access. `--output <directory>` saves its JSON
 and NPZ artifacts; select formats explicitly with `--save-json`, `--save-npz`, or `--save-csv`.
@@ -283,7 +272,7 @@ for additional trace CSV files. Each artifact-producing CLI invocation atomicall
 sibling named `<epoch-nanoseconds>-<run-name>`, and the emitted artifact paths identify that
 directory.
 
-Process independent static vectors sequentially by replacing the configured `[input].values` for one invocation:
+Process independent records sequentially by replacing the configured input payload for one invocation:
 
 ```bash
 spikelab-snn simulate --config examples/sequential.toml \
@@ -295,15 +284,23 @@ produce-samples | spikelab-snn simulate \
 
 The bundled [`examples/sequential.toml`](examples/sequential.toml) is ready to use and writes each invocation's JSON and NPZ sample artifacts to a unique directory such as `artifacts/1788100000000000000-sequential`. Consecutive runs never replace or block on an earlier run.
 
-`--inputs-json` accepts a JSON array of vectors. `--inputs-file` selects `.json`,
-case-insensitive `.jsonl`, or `-` for JSON Lines on standard input. Every source is consumed and
-encoder-validated in full before the first sample is simulated, emitted, or persisted; a bad
-later vector therefore produces no partial table, JSON Lines, manifest, or sample artifacts.
-After validation, dataset `--json` output contains one flushed sample record followed by one
-completion summary. Each sample starts from the configured initial membrane; a rate encoder
-keeps one seeded local random stream across samples. Requested JSON, NPZ, or CSV artifacts are
-written below the allocated run directory as `samples/NNNNNN/` with an append-only
-`manifest.jsonl`. The manifest header and completion summary include `artifact_directory`.
+`--inputs-json` accepts an array of static vectors or explicitly tagged records. `--inputs-file` selects `.json`, case-insensitive `.jsonl`, or `-` for stdin JSONL. Each record is a complete example, not a row in a continuous stream. Non-static records carry `samples`, `events` plus `channel_count`, or Boolean `spikes`.
+
+Every record is parsed and encoder-validated before any simulation, output, or artifact allocation. A bad later record produces no partial table, JSON Lines, manifest, or sample artifact. Membrane state, sampled differences, and physical origins reset per record; the one local stochastic generator advances across records. Dataset replay requires the complete ordered source plus its initial seed, not a later sample's seed alone.
+
+```bash
+spikelab-snn simulate --config examples/handwritten-delta.toml \
+  --inputs-json '[{"samples":[[2],[2.1],[2.7],[1.9],[2],[2.7]]},{"samples":[[0],[0],[0],[0],[0],[0]]}]' --json
+spikelab-snn simulate --config examples/handwritten-direct-events.toml \
+  --inputs-json '[{"events":[],"channel_count":1},{"events":[{"time_ms":10,"channel":0,"polarity":1}],"channel_count":1}]' --json
+spikelab-snn simulate --config examples/handwritten-direct-spikes.toml \
+  --inputs-json '[{"spikes":[[false,false],[true,false],[false,false],[false,true],[false,false]]}]' --json
+spikelab-snn simulate --config examples/handwritten-population-rate.toml --inputs-json '[[3],[3]]' --json
+spikelab-snn simulate --config examples/handwritten-population-linear-latency.toml --inputs-json '[[3],[4]]' --json
+spikelab-snn simulate --config examples/handwritten-population-poisson.toml --inputs-json '[[3],[3]]' --json
+```
+
+Dataset JSON Lines contain flushed sample reports and one completion summary. Requested files use `samples/NNNNNN/` below the allocated run directory, with an append-only `manifest.jsonl`. Metadata includes each complete effective input, encoder/stage settings, channel map, optional clock, dimensions, seed, and version. The five-array NPZ contract is unchanged.
 
 Handled usage and configuration errors exit with status 2, simulation or validation errors with status 3, and serialization errors with status 4.
 
@@ -320,8 +317,7 @@ python examples/reset_comparison.py
 python examples/inhibitory_weight.py
 ```
 
-The examples cover complete network simulations for all three encoders, standalone seeded rate
-encoding, hard versus soft reset, and a negative inhibitory weight. CI executes each command.
+The thirteen complete handwritten configurations cover the original three encoders, both direct payloads, delta, Poisson, all three population outputs, rank-order, burst, and phase. New files are named `handwritten-direct-events.toml`, `handwritten-direct-spikes.toml`, `handwritten-delta.toml`, `handwritten-poisson.toml`, `handwritten-population-linear-latency.toml`, `handwritten-population-rate.toml`, `handwritten-population-poisson.toml`, `handwritten-rank-order.toml`, `handwritten-burst.toml`, and `handwritten-phase.toml`. Run each with `simulate --config examples/FILE --json`; CI executes every file. The Python examples retain standalone seeded rate encoding, hard/soft reset, and inhibitory-weight evidence.
 
 Run the non-gating representative benchmark separately:
 
@@ -386,7 +382,7 @@ configuration / encoded spikes
                                       +-> visualizations
 ```
 
-See `docs/architecture.md` for boundaries and dependency direction, `docs/math-spec.md` for normative numerical behavior, and `docs/project-management/PRD.md` for product scope and acceptance criteria.
+See `docs/architecture.md` for boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) for this release's scope. The original [`PRD.md`](docs/project-management/PRD.md) remains the historical core plan; its tentative training roadmap does not define `0.2.0`.
 
 ## Documentation
 
@@ -421,7 +417,7 @@ The required gate excludes external reference libraries. CI runs `pytest -m refe
 
 ## Limitations
 
-SpikeLab SNN is an unbatched, feedforward, fixed-weight educational simulator built around a simplified discrete LIF neuron. It has no training, biological unit system, hardware energy measurement, continuous-time solver, or multi-spike-per-step representation. See [`docs/limitations.md`](docs/limitations.md) for the complete scope and reproducibility constraints.
+SpikeLab SNN is an unbatched, feedforward, fixed-weight educational simulator. It has no training, biologically calibrated membrane model, hardware energy measurement, continuous-time LIF solver, or multi-spike-per-step representation. Encoder-only milliseconds and Hz do not change these limits. See [`docs/limitations.md`](docs/limitations.md).
 
 ## License
 

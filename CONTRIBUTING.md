@@ -8,7 +8,7 @@ Resolve conflicting instructions in this order:
 
 1. Current task requirements.
 1. [`docs/math-spec.md`](docs/math-spec.md) for numerical behavior.
-1. [`docs/project-management/PRD.md`](docs/project-management/PRD.md) for product scope and acceptance criteria.
+1. The applicable release PRD for scope and acceptance: [`PRD-0.2.0.md`](docs/project-management/PRD-0.2.0.md) for encoding expansion, or the original [`PRD.md`](docs/project-management/PRD.md) for historical core work.
 1. [`docs/architecture.md`](docs/architecture.md) for organization and dependency direction.
 1. [`AGENTS.md`](AGENTS.md) for repository workflow.
 1. Existing implementation where it does not conflict with the sources above.
@@ -46,12 +46,13 @@ Read the task's PRD section, relevant mathematical and architectural sections, a
 ## Implementation rules
 
 - Make the smallest complete change that satisfies the task.
-- Keep spike arrays time-major with shape `(timesteps, features)`.
-- Keep weights in `(output_neurons, input_features)` orientation.
+- Keep spike arrays time-major `(timesteps, E)` and weights `(output_neurons, E)`.
+- Distinguish raw features `F` from encoded channels `E`; preserve feature-major ON/OFF and population mappings.
 - Use `numpy.bool_` for spikes and `numpy.float64` for floating-point model arrays by default.
 - Use an injected local `numpy.random.Generator`; never use global RNG state.
 - Do not mutate caller-owned arrays.
 - Reject invalid inputs unless a documented public policy explicitly requests clipping.
+- Require explicit positive `timestep_ms` for physical encoders, with half-open floor bins; do not change per-step LIF decay.
 - Do not replace the numerical core with an SNN framework.
 - Do not add training, batching, recurrence, GPU support, or a plugin system during MVP work.
 - Do not combine unrelated refactoring with a feature or fix.

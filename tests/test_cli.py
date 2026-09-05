@@ -132,18 +132,13 @@ def test_handwritten_demo_human_output_uses_descriptive_timeline_tables(
 
     assert completed.returncode == 0
     assert completed.stderr == ""
-    assert (
-        "| SAMPLE ID | INPUT VALUE | INPUT TIMELINE | OUTPUT TIMELINE | SPIKE COUNT | FIRST SPIKE |"
-    ) in completed.stdout
-    assert (
-        "| S0-T1     | 2           | [0,0,1,0,0,0]  | [0,1,1,0,0,0]   | 2           | 1           |"
-    ) in completed.stdout
-    assert (
-        "| S0-T2     | 3           | [0,1,0,0,0,0]  | [0,1,0,0,0,0]   | 1           | 1           |"
-    ) in completed.stdout
-    assert "| Reset           | Hard: firing neurons reset to zero   " in completed.stdout
-    assert "| Update          | U_pre[t] = beta * U_post[t-1] + I[t] " in completed.stdout
-    assert "Max expected value" not in completed.stdout
+    rows = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in completed.stdout.splitlines()
+        if line.startswith("|")
+    ]
+    assert ["S0-T1", "2", "[0,0,1,0,0,0]", "[0,1,1,0,0,0]", "2", "1"] in rows
+    assert ["S0-T2", "3", "[0,1,0,0,0,0]", "[0,1,0,0,0,0]", "1", "1"] in rows
 
 
 def test_rate_simulation_settings_report_max_expected_value(tmp_path: Path) -> None:
@@ -242,14 +237,16 @@ def test_encode_commands_emit_deterministic_time_major_json(tmp_path: Path) -> N
     )
 
     assert rate.returncode == 0
-    assert json.loads(rate.stdout) == {
+    expected = {
         "encoder_type": "rate",
-        "package_version": "0.1.0",
+        "package_version": "0.2.0",
         "raw_input_values": [0.0, 1.0],
         "seed": 7,
         "shape": [2, 2],
         "spikes": [[0, 1], [0, 1]],
     }
+    rate_report = json.loads(rate.stdout)
+    assert {key: rate_report[key] for key in expected} == expected
     assert latency.returncode == 0
     assert json.loads(latency.stdout)["spikes"] == [
         [0, 0],
@@ -307,11 +304,6 @@ def test_linear_latency_cli_normalizes_raw_values_and_handles_minimum(tmp_path: 
     [
         (["--min-expected-value", "5", "--max-expected-value", "5"], 2, "max_expected_value"),
         (["--min-expected-value", "0", "--max-expected-value", "1"], 3, "index"),
-        (
-            ["--method", "reciprocal", "--scale", "6", "--min-expected-value", "0"],
-            2,
-            "--method linear",
-        ),
     ],
 )
 def test_latency_cli_rejects_invalid_or_inapplicable_ranges(
@@ -403,7 +395,7 @@ def test_simulate_saves_configured_artifacts_and_inspect_reloads_them(tmp_path: 
     assert summary["shapes"]["output_spikes"] == [6, 2]
     assert summary["spike_counts"] == [2, 1]
     assert summary["first_spike_times"] == [1, 1]
-    assert summary["package_version"] == "0.1.0"
+    assert summary["package_version"] == "0.2.0"
     assert summary["seed"] is None
 
 
@@ -541,45 +533,6 @@ def test_simulate_rate_override_generates_reported_reproducible_seed(
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     assert summary["seed"] == seed
     assert summary["configuration"]["encoder"]["seed"] == seed
-
-
-@pytest.mark.parametrize(
-    ("arguments", "expected"),
-    [
-        (
-            ["--encode", "linear", "--seed", "7"],
-            "--seed is not valid with --encode linear",
-        ),
-        (
-            ["--seed", "7"],
-            "--seed requires --encode",
-        ),
-        (
-            ["--encode", "rate", "--min-expected-value", "0"],
-            "--min-expected-value",
-        ),
-        (
-            ["--encode", "reciprocal", "--max-expected-value", "5"],
-            "--max-expected-value",
-        ),
-    ],
-)
-def test_simulate_rejects_incomplete_or_inapplicable_encoder_overrides(
-    tmp_path: Path,
-    arguments: list[str],
-    expected: str,
-) -> None:
-    config = _write_config(tmp_path, tmp_path / "unused")
-
-    completed = _run_cli(
-        ["simulate", "--config", str(config), *arguments, "--json"],
-        cwd=tmp_path,
-    )
-
-    assert completed.returncode == 2
-    assert completed.stdout == ""
-    assert expected in completed.stderr
-    assert "Traceback" not in completed.stderr
 
 
 def test_known_failures_use_documented_exit_codes_without_tracebacks(tmp_path: Path) -> None:

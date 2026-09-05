@@ -1,7 +1,7 @@
 # SpikeLab SNN 0.2.0 Product Requirements Document
 
-**Document status:** Requirements defined; feature implementation has not started\
-**Document revision:** 1.0\
+**Document status:** Implementation authorized; feature and release evidence tracked in the release task plan\
+**Document revision:** 1.1\
 **Target release:** `v0.2.0`\
 **Date:** 2026-09-05\
 **Product:** SpikeLab SNN\
@@ -13,7 +13,7 @@
 
 This is the version-specific PRD for the encoding expansion agreed during the maintainer's design interview. It records the supplied teaching examples, final decisions, revisions, implementation requirements, acceptance criteria, and release boundaries without requiring access to that conversation.
 
-Creating this document does not implement the expansion, change the installed package version, authorize a release, or claim that the requirements already pass verification. Implementation remains paused until the maintainer authorizes it.
+The maintainer authorized implementation after approving these requirements. [The release task plan](../plans/SPL02-001.md) records implementation and verification status. Completing this document or implementation does not authorize tagging, pushing, or publishing a release.
 
 ## 1. Executive Summary
 
@@ -1473,7 +1473,7 @@ The complete encoder feature and release are not done while their CLI, TOML, seq
 
 ## 22. Version 0.2.0 Implementation Plan
 
-All tasks below are **planned**, not completed. Task IDs deliberately differ from `SPL-001` through `SPL-049` in the original plan. Each numerical task includes its focused unit evidence; assembled paths receive integration evidence in their owning tasks.
+Task IDs deliberately differ from `SPL-001` through `SPL-049` in the original plan. Each numerical task includes its focused unit evidence; assembled paths receive integration evidence in their owning tasks. [The release task plan](../plans/SPL02-001.md) records current completion and verification rather than changing the acceptance criteria below.
 
 | Task      | Deliverable and affected area                                                                                                 | Dependencies                                                                | Requirements                            | Required evidence                                                                    |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------ |

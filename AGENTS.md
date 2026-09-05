@@ -6,7 +6,8 @@
 - `tests/`: unit and integration tests.
 - `docs/math-spec.md`: normative numerical behavior.
 - `docs/architecture.md`: component boundaries and dependency direction.
-- `docs/project-management/PRD.md`: product scope, requirements, and task order.
+- `docs/project-management/PRD-0.2.0.md`: current encoding release scope, requirements, and task order.
+- `docs/project-management/PRD.md`: original core requirements and historical implementation plan.
 - `docs/adr/`: accepted and proposed architecture decisions.
 - `docs/plans/`: short task plans for changes spanning more than one file.
 - `CONTRIBUTING.md`: contributor setup and pull-request workflow.
@@ -16,7 +17,7 @@
 
 1. Current task requirements.
 1. `docs/math-spec.md` for numerical behavior.
-1. `docs/project-management/PRD.md` for scope and acceptance criteria.
+1. The applicable release PRD for scope and acceptance criteria; use `PRD-0.2.0.md` for encoding expansion rather than the original tentative training roadmap.
 1. `docs/architecture.md` for organization.
 1. This file for workflow.
 1. Existing implementation where it does not conflict with the above.
@@ -36,8 +37,10 @@ On Windows, activate with `.venv\Scripts\activate`.
 
 ## Core invariants
 
-- Arrays are time-major: spike trains have shape `(timesteps, features)`.
-- Weights have shape `(output_neurons, input_features)`.
+- Arrays are time-major: encoded spike trains have shape `(timesteps, E)`.
+- Weights have shape `(output_neurons, E)`; raw feature count `F` is distinct from encoded width `E`.
+- ON/OFF and population channels are feature-major; direct Boolean input has encoded identity without inferred source provenance.
+- Physical encoders require explicit positive `timestep_ms`; half-open floor binning does not change per-step LIF decay.
 - Spike arrays use `numpy.bool_`.
 - Floating-point model arrays use `numpy.float64` by default.
 - Simulation uses `I[t] = W @ X[t]` and the update order in `docs/math-spec.md`.

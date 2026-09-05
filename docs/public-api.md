@@ -60,7 +60,86 @@ spikes = encoder.encode([2.0, 3.0], timesteps=6)
 print(encoder.scale, encoder.non_positive_policy, encoder.out_of_range_policy)
 ```
 
-All encoders return an owned `numpy.bool_` array with shape `(timesteps, input_features)`.
+All encoders return owned `numpy.bool_` arrays shaped `(timesteps, encoded_channels)`. Existing static methods preserve feature count; delta/events emit `2F`, population emits `F*K`, and direct matrices already have `E` columns.
+
+### Direct events and Boolean passthrough
+
+```python
+from spikelab_snn.encoding import DirectEncoder, SpikeEvent
+
+events = [SpikeEvent(time_ms=10, channel=0, polarity=1),
+          SpikeEvent(time_ms=30, channel=0, polarity=-1)]
+event_spikes = DirectEncoder(timestep_ms=10).encode_events(
+    events, timesteps=5, channel_count=1
+)
+same_spikes = DirectEncoder().encode(event_spikes, timesteps=5)
+```
+
+Events use nonnegative finite milliseconds, zero-based channels, and integer polarity `1` for ON or `-1` for OFF. They may be unsorted or empty when width is explicit. Channels are feature-major ON/OFF pairs. Events outside `[0, T*dt)` are errors; same-bin arrivals merge. Boolean passthrough requires strict Boolean dtype and exact `T` rows and neither expands nor infers source polarity.
+
+### Adjacent delta
+
+```python
+from spikelab_snn.encoding import DeltaEncoder
+
+spikes = DeltaEncoder(delta_threshold=0.5).encode(
+    [[2], [2.1], [2.7], [1.9], [2], [2.7]], timesteps=5
+)
+```
+
+The finite sampled input has shape `(T+1, F)`. Differences `samples[t+1] - samples[t]` emit ON at `>= delta_threshold` and OFF at `<= -delta_threshold`. Output is `(T, 2F)`. Small changes do not accumulate and no silent row is prepended.
+
+### Continuous-arrival Poisson
+
+```python
+from spikelab_snn.encoding import PoissonEncoder
+
+encoder = PoissonEncoder(max_rate_hz=10, max_expected_value=5, timestep_ms=1, seed=7)
+spikes = encoder.encode([3], timesteps=1000)
+```
+
+Exactly one of `seed` or local `rng` is required. Magnitudes are normalized by an optional positive `max_expected_value`, then must lie in `[0,1]`. Arrival rate is `s*max_rate_hz`; independent exponential waits are accumulated in continuous time and binned afterward. Zero rate is silent and no spike is forced. Every call restarts elapsed time at zero but advances the same RNG stream. Read-only properties expose `max_rate_hz`, `timestep_ms`, and `max_expected_value`.
+
+### Gaussian population
+
+```python
+from spikelab_snn.encoding import PopulationEncoder, LinearLatencyEncoder
+
+population = PopulationEncoder(
+    centers=[1, 2, 3, 4, 5], sigma=1, output=LinearLatencyEncoder()
+)
+responses = population.responses([3])  # float64 (F, K), not spikes
+spikes = population.encode([3], timesteps=6)
+
+separate_widths = PopulationEncoder(
+    centers=[0, 1], sigmas=[[0.5, 1], [2, 0.5]], output=LinearLatencyEncoder()
+)
+expanded = separate_widths.encode([0, 1], timesteps=9)
+```
+
+Centers retain their supplied order. Specify either scalar `sigma` or full `(F,K)` `sigmas`; neither supplied means scalar `1.0`. All widths must be positive and finite. Stored centers and widths are owned read-only arrays; `centers`, `sigma`, `sigmas`, and `output` are readable properties.
+
+Output is exactly `LinearLatencyEncoder`, `RateEncoder`, or `PoissonEncoder`. Linear output must use `[0,1]`; stochastic outputs must not renormalize the Gaussian responses, and rate clipping is inapplicable. Population shares the output encoder's advancing RNG. Responses flatten feature-major, so weight column `f*K+k` always represents source feature `f`, supplied center `k`, and that neuron's selected width.
+
+### Competition rank, bursts, and phase
+
+```python
+from spikelab_snn.encoding import BurstEncoder, PhaseEncoder, PhaseZeroPolicy, RankOrderEncoder
+
+ranked = RankOrderEncoder().encode([0.2, 0.9, 0.6, 0.4], timesteps=4)
+burst = BurstEncoder(
+    burst_spikes=4, isi_min_ms=10, isi_max_ms=50, max_expected_value=5, timestep_ms=1
+).encode([3], timesteps=100)
+phase = PhaseEncoder(
+    period_ms=100, max_expected_value=5, timestep_ms=1, zero_policy=PhaseZeroPolicy.PERIOD
+).encode([0, 3, 5], timesteps=250)
+```
+
+Rank accepts finite signed values. A feature spikes at the count of strictly greater activations; ties share a time and leave rank gaps. A schedule beyond `T` is an error.
+
+Burst and phase accept the same optional magnitude maximum as Poisson and reject values outside normalized `[0,1]`. Burst requires positive integer `burst_spikes`, positive ordered ISI bounds, and starts at zero; magnitude zero has the slowest interval. Phase requires positive `period_ms`: positive magnitude starts at `(1-s)*period_ms` and repeats. Zero policy `none` is silent by default; `period` starts zero magnitude after one full period, never at zero. Generated late events are omitted.
+
+All physical modes require explicit positive `timestep_ms` when encoding. Physical units apply only to encoder scheduling; `beta` and the LIF equations stay per-step. First-spike decoder results remain step indices.
 
 ## Network, neuron step, and simulation
 
@@ -199,9 +278,33 @@ constructed = SimulationConfig(
 )
 ```
 
-`RateEncoderConfig`, `LinearLatencyEncoderConfig`, and `ReciprocalLatencyEncoderConfig` are the members of the `EncoderConfig` type alias. `EncoderType` is set from the selected configuration class rather than passed by the caller.
+`EncoderConfig` includes `RateEncoderConfig`, `LinearLatencyEncoderConfig`, `ReciprocalLatencyEncoderConfig`, `DirectEncoderConfig`, `DeltaEncoderConfig`, `PoissonEncoderConfig`, `PopulationEncoderConfig`, `RankOrderEncoderConfig`, `BurstEncoderConfig`, and `PhaseEncoderConfig`. `EncoderType` is set by the selected class, not by a constructor argument.
 
 `LinearLatencyEncoderConfig` uses the same range defaults and normalized-zero policy as the encoder. Invalid bounds raise `ConfigurationError`. `SimulationConfig.as_dict()` includes both encoder bounds, including defaults; simulation artifacts retain the effective bounds for reproducibility.
+
+New configuration classes use the numerical constructor's settings except that physical resolution belongs to `SimulationSettings(timesteps, timestep_ms=None)`. Stochastic configurations require a seed rather than an RNG object. Reciprocal configuration retains the names `out_of_range` and `non_positive`. Population `output` is a `RateEncoderConfig`, `LinearLatencyEncoderConfig`, or `PoissonEncoderConfig` (`PopulationOutputConfig`); its TOML table accepts only stage type, applicable seed, TTFS zero policy, or Poisson maximum rate.
+
+`InputConfig(values=...)` remains valid; other keyword forms are `samples=...`, `spikes=...`, or `events=tuple[SpikeEvent,...], channel_count=...`. Exactly one payload is required. `kind`, `features`, and `as_dict()` expose its tag, source count (encoded count for spikes), and serialized payload.
+
+```python
+from spikelab_snn.config import (
+    encoder_seed, encoder_to_dict, input_metadata, parse_config, parse_encoder,
+    parse_input, parse_settings, read_config, validate_encoding_input,
+)
+from spikelab_snn.configured import build_encoder, encode_input, run_config
+
+config = parse_config(read_config("examples/handwritten-delta.toml"))
+delta_result = run_config(config)
+settings = parse_settings({"timesteps": 2})
+payload = parse_input({"samples": [[0], [0.5], [0.25]]})
+selection = parse_encoder({"type": "delta", "delta_threshold": 0.5})
+width = validate_encoding_input(selection, payload, settings)
+encoder = build_encoder(selection, settings)
+spikes = encode_input(encoder, payload, settings.timesteps)
+print(input_metadata(selection, payload, settings), encoder_to_dict(selection), encoder_seed(selection))
+```
+
+`SimulationConfig.validate_input(record)` checks an independent record against its encoder, clock, and network width. `config.input_metadata(record)` describes the fixed channel map and units; omitting the record selects its configured input. Effective configuration includes this metadata, but `parse_config` recomputes it when loading a serialized dictionary. `encoder_seed` includes a population stage's seed. Reuse `build_encoder` with `encode_input` for an advancing stream rather than rebuilding it per record. `run_config` creates one encoder and runs the real network without writing artifacts.
 
 ## Serialization
 

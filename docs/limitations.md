@@ -1,11 +1,11 @@
 # Limitations
 
-SpikeLab SNN `v0.1.0` is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
+SpikeLab SNN `v0.2.0` is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
 
 ## Model scope
 
 - **Simplified discrete neuron model.** The only neuron model is a discrete leaky integrate-and-fire (LIF) update. It omits conductance dynamics, refractory periods, adaptive thresholds, stochastic membrane behavior, and other biological mechanisms.
-- **Fixed timestep.** Every run advances in integer timesteps. The simulator has no continuous-time solver, variable step size, or event-driven scheduler.
+- **Fixed-step LIF.** Every simulation advances in integer timesteps. Physical encoders can generate continuous-time arrivals before binning, but the LIF simulator has no continuous-time solver, variable step size, or event-driven scheduler.
 - **At most one spike per neuron per timestep.** Spikes use a boolean array. A neuron can emit only `True` or `False` in one step, even when a soft reset leaves its membrane above threshold.
 - **Feedforward dense projection only.** The MVP has one dense input-to-output projection. It does not support recurrent connections, multiple layers, sparse connectivity, or delayed synapses.
 - **Unbatched execution.** Spike trains have shape `(timesteps, features)`. There is no batch dimension.
@@ -14,18 +14,26 @@ SpikeLab SNN `v0.1.0` is an educational, inspectable simulator. Its outputs demo
 ## Excluded capabilities
 
 - **No training.** There is no gradient descent, surrogate-gradient learning, spike-timing-dependent plasticity, optimizer, loss function, or autograd integration.
-- **No biological unit system.** Threshold, membrane, current, decay, and timestep values are dimensionless. The API does not interpret volts, amperes, seconds, or physical neuron parameters.
+- **No calibrated biological membrane units.** Encoder timestamps, periods, intervals, and rates use explicit ms/Hz where required. Threshold, membrane, current, and `beta` remain the original dimensionless per-step model; supplying `timestep_ms` does not interpret volts, amperes, or a physical neuron time constant.
 - **No hardware energy measurement.** Runtime benchmarks measure wall-clock execution on a host CPU. They do not measure joules, power draw, neuromorphic-hardware efficiency, or energy savings relative to another model.
-- **No general-purpose framework claim.** SpikeLab SNN is not a complete SNN framework. It does not provide GPU execution, distributed execution, dataset pipelines, model training, deployment adapters, or a plugin ecosystem.
+- **No general-purpose framework claim.** SpikeLab SNN provides offline independent dataset execution, not live sensor processing, continuous streaming state, training pipelines, deployment adapters, or a plugin ecosystem.
 - **No GPU backend.** Numerical execution uses NumPy on CPU.
 
 ## Numerical and reproducibility limits
 
 Floating-point traces use `numpy.float64` by default. The same package version, configuration, seed, Python version, NumPy version, and platform should reproduce the same output. Bit-for-bit identity is not guaranteed across every future dependency version, CPU architecture, BLAS implementation, or operating system.
 
-Seeded rate encoding creates a local `numpy.random.Generator`; it does not use NumPy's global random state. A seed makes the run repeatable within the environment described above, not across every future NumPy random-number implementation.
+Seeded Bernoulli and Poisson encoding, including population outputs, use local `numpy.random.Generator` instances. They do not use NumPy's global random state. A seed makes a run repeatable within the environment described above, not across every future NumPy implementation.
 
 The simulator rejects non-finite model inputs and does not silently clip values except where an encoder's public policy explicitly requests clipping.
+
+Boolean bins lose arrival multiplicity and within-bin timing. Generated burst counts may be truncated by the window, and high Poisson rates can saturate occupied bins. Continuous Poisson generation still performs work per arrival, so extreme rates and long windows can be expensive even when the final matrix is small. No occupied-bin approximation is substituted.
+
+Phase is periodic and therefore ambiguous across cycles unless the observation origin is known. Its `period` zero policy preserves an initial one-period delay; after that onset, zero and maximum magnitude share periodic positions. Default zero is silent.
+
+Direct matrices do not preserve upstream event/sensor provenance. ON/OFF weights are explicit user choices, not automatically inhibitory or excitatory. Population expansion increases encoded width and requires explicit matching weights and a full per-neuron matrix when `sigmas` is selected.
+
+Dataset records are independent examples. Delta never bridges records, and physical schedules and membrane state restart. All records and encoded matrices are retained through prevalidation before effects, so dataset memory scales with the complete source. An advancing stochastic stream means a later record's initial seed alone is insufficient for independent replay; use the ordered dataset or saved spikes. Live input, RNG checkpoints, and resume are not implemented.
 
 ## Interpretation
 

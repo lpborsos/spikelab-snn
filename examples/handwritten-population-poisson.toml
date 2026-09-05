@@ -1,0 +1,30 @@
+[simulation]
+timesteps = 1000
+timestep_ms = 1
+
+[input]
+values = [3]
+
+[encoder]
+centers = [1, 2, 3, 4, 5]
+sigma = 1
+type = "population"
+
+[encoder.output]
+seed = 7
+max_rate_hz = 10
+type = "poisson"
+
+[network]
+weights = [[1, 1, 1, 1, 1]]
+threshold = [0.5]
+beta = [0]
+reset_mode = "hard"
+initial_membrane = [0]
+
+[output]
+directory = "artifacts/handwritten-population-poisson"
+save_json = true
+save_npz = true
+save_plots = false
+

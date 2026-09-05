@@ -5,11 +5,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from math import isfinite
+from numbers import Integral, Real
 from types import MappingProxyType
 from typing import Protocol, TypeAlias, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+
+from spikelab_snn.exceptions import ConfigurationError
 
 NDArrayFloat: TypeAlias = NDArray[np.float64]
 """A NumPy array containing the library's default floating-point dtype."""
@@ -19,6 +23,40 @@ SpikeArray: TypeAlias = NDArray[np.bool_]
 
 ShapeDimension: TypeAlias = int | None
 """One expected array dimension; ``None`` accepts any length."""
+
+
+@dataclass(frozen=True, slots=True)
+class SpikeEvent:
+    """One signed event at a relative millisecond timestamp and source channel."""
+
+    time_ms: float
+    channel: int
+    polarity: int
+
+    def __post_init__(self) -> None:
+        if isinstance(self.time_ms, bool) or not isinstance(self.time_ms, Real):
+            raise ConfigurationError("event time_ms must be a finite non-negative real number")
+        try:
+            time_ms = float(self.time_ms)
+        except OverflowError as error:
+            raise ConfigurationError("event time_ms must be finite") from error
+        if not isfinite(time_ms) or time_ms < 0:
+            raise ConfigurationError("event time_ms must be finite and non-negative")
+        if (
+            isinstance(self.channel, bool)
+            or not isinstance(self.channel, Integral)
+            or self.channel < 0
+        ):
+            raise ConfigurationError("event channel must be a non-negative integer")
+        if (
+            isinstance(self.polarity, bool)
+            or not isinstance(self.polarity, Integral)
+            or self.polarity not in (-1, 1)
+        ):
+            raise ConfigurationError("event polarity must be 1 (ON) or -1 (OFF)")
+        object.__setattr__(self, "time_ms", time_ms)
+        object.__setattr__(self, "channel", int(self.channel))
+        object.__setattr__(self, "polarity", int(self.polarity))
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,8 +110,8 @@ class ResetMode(StrEnum):
 class Encoder(Protocol):
     """Structural interface implemented by spike encoders."""
 
-    def encode(self, values: NDArrayFloat, timesteps: int) -> SpikeArray:
-        """Encode one static feature vector into a time-major spike array."""
+    def encode(self, values: ArrayLike, timesteps: int) -> SpikeArray:
+        """Encode a compatible array payload into time-major Boolean spikes."""
         ...
 
 
@@ -85,4 +123,5 @@ __all__ = [
     "ShapeDimension",
     "SimulationResult",
     "SpikeArray",
+    "SpikeEvent",
 ]

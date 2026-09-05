@@ -2,6 +2,29 @@
 
 All notable changes to SpikeLab SNN are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - Unreleased
+
+### Added
+
+- Direct signed event rasterization and strict Boolean spike passthrough, adjacent delta ON/OFF encoding, continuous-arrival Poisson, Gaussian populations, competition rank-order, fixed-count ISI bursts, and repeating phase.
+- Population supports exactly linear TTFS, Bernoulli, and Poisson outputs, with scalar Gaussian width or a complete per-neuron `(F,K)` width matrix.
+- Optional explicit physical encoder resolution, half-open ms-to-bin conversion, Boolean collision merging, and both phase zero policies. The LIF update and per-step decay are unchanged.
+- Complete Python, standalone CLI, TOML, handwritten-demo, single-run, and independent sequential-record paths for every new mode.
+- Ten new handwritten TOML files, numerical boundary evidence, expanded non-symmetric readout verification, ordered stochastic replay evidence, and complete artifact round trips.
+- Effective input/stage settings, channel maps, raw/encoded dimensions, optional clock/duration, seed, and version in reports and persisted configuration. Expanded input and output-neuron human tables are separate.
+
+### Changed
+
+- Parameter-only CLI overrides no longer require repeating `--encode`. Omitted settings retain configured values within a mode; switching modes discards old encoder fields before validation.
+- `--no-clip` can disable configured Bernoulli clipping. `--normalized` clears optional magnitude scaling. Explicit width-form overrides replace the other configured form, while conflicting explicit forms remain errors.
+- Sequential input accepts explicitly tagged samples, events, and Boolean matrices alongside existing static vectors. The complete dataset is validated and encoded before effects; only the local RNG stream advances between independent records.
+- Standalone JSON adds effective configuration and input metadata while retaining prior trace fields. Irrelevant CLI options are rejected instead of ignored.
+
+### Preserved
+
+- Existing Bernoulli strict comparison, linear half-up and zero policies, reciprocal timing, dense weight orientation, LIF update/reset semantics, and the five-array NPZ format.
+- NumPy-only core, optional Matplotlib, local injected RNGs, caller-owned input safety, and the corrected original handwritten trace. Training remains out of scope.
+
 ## [0.1.0] - Unreleased
 
 ### Added
@@ -38,3 +61,4 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 - NumPy remains the only core runtime dependency. Matplotlib is isolated in the optional `viz` extra.
 
 [0.1.0]: https://github.com/lpborsos/spikelab-snn/releases/tag/v0.1.0
+[0.2.0]: https://github.com/lpborsos/spikelab-snn/compare/v0.1.0...v0.2.0

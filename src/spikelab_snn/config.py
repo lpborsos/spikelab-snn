@@ -1,68 +1,159 @@
-"""Immutable simulation configuration and TOML loading."""
+"""Immutable typed inputs, encoding settings, and complete TOML configuration."""
 
 from __future__ import annotations
 
 import os
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, MISSING, dataclass, field, fields
 from enum import StrEnum
-from numbers import Integral, Real
+from numbers import Integral
 from pathlib import Path
 from typing import TypeAlias, TypeVar
 
 import numpy as np
 
+from spikelab_snn.encoding._common import physical_window, positive_float
 from spikelab_snn.encoding.latency import NonPositivePolicy, OutOfRangePolicy, ZeroPolicy
+from spikelab_snn.encoding.phase import PhaseZeroPolicy
 from spikelab_snn.exceptions import ConfigurationError, SpikeLabSNNError
 from spikelab_snn.network import DenseLIFNetwork
-from spikelab_snn.types import NDArrayFloat
+from spikelab_snn.types import NDArrayFloat, SpikeArray, SpikeEvent
 from spikelab_snn.validation import (
     as_float_array,
+    as_spike_array,
     validate_expected_range,
+    validate_shape,
     validate_timesteps,
 )
 
 EnumT = TypeVar("EnumT", bound=StrEnum)
-
 ReturnT = TypeVar("ReturnT")
 
 
 class EncoderType(StrEnum):
-    """Encoder implementations supported by TOML configuration."""
+    """Concrete encoders supported by configuration and command-line selection."""
 
     RATE = "rate"
     LINEAR_LATENCY = "linear_latency"
     RECIPROCAL_LATENCY = "reciprocal_latency"
+    DIRECT = "direct"
+    DELTA = "delta"
+    POISSON = "poisson"
+    POPULATION = "population"
+    RANK_ORDER = "rank_order"
+    BURST = "burst"
+    PHASE = "phase"
 
 
 @dataclass(frozen=True, slots=True)
 class SimulationSettings:
-    """Settings controlling one simulation run."""
+    """Step count and an optional explicitly supplied physical clock."""
 
     timesteps: int
+    timestep_ms: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "timesteps", validate_timesteps(self.timesteps))
+        if self.timestep_ms is not None:
+            _, step, _ = physical_window(self.timesteps, self.timestep_ms)
+            object.__setattr__(self, "timestep_ms", step)
+
+    def as_dict(self) -> dict[str, object]:
+        """Serialize the clock without inventing a physical timestep."""
+        result: dict[str, object] = {"timesteps": self.timesteps}
+        if self.timestep_ms is not None:
+            result["timestep_ms"] = self.timestep_ms
+        return result
 
 
 @dataclass(frozen=True, slots=True)
 class InputConfig:
-    """Static values supplied to the configured encoder."""
+    """Exactly one owned static, sampled, event, or already-binned payload."""
 
-    values: NDArrayFloat
+    values: NDArrayFloat | None = None
+    _: KW_ONLY
+    samples: NDArrayFloat | None = None
+    events: tuple[SpikeEvent, ...] | None = None
+    spikes: SpikeArray | None = None
+    channel_count: int | None = None
 
     def __post_init__(self) -> None:
-        values = as_float_array(self.values, name="values", ndim=1)
-        if values.size == 0:
-            raise ConfigurationError("values must contain at least one input feature")
-        values.flags.writeable = False
-        object.__setattr__(self, "values", values)
+        payloads = (self.values, self.samples, self.events, self.spikes)
+        if sum(value is not None for value in payloads) != 1:
+            raise ConfigurationError(
+                "input requires exactly one of values, samples, events, spikes"
+            )
+        if self.events is not None:
+            if not isinstance(self.events, (list, tuple)) or any(
+                not isinstance(event, SpikeEvent) for event in self.events
+            ):
+                raise ConfigurationError("events must contain SpikeEvent records")
+            if self.channel_count is None:
+                raise ConfigurationError("channel_count is required for events")
+            count = validate_timesteps(self.channel_count, name="channel_count")
+            if any(event.channel >= count for event in self.events):
+                raise ConfigurationError("event channel must be less than channel_count")
+            object.__setattr__(self, "events", tuple(self.events))
+            object.__setattr__(self, "channel_count", count)
+            return
+        if self.channel_count is not None:
+            raise ConfigurationError("channel_count is only applicable to events")
+        if self.spikes is not None:
+            spikes = as_spike_array(self.spikes)
+            if 0 in spikes.shape:
+                raise ConfigurationError("spikes must have at least one row and channel")
+            spikes.flags.writeable = False
+            object.__setattr__(self, "spikes", spikes)
+            return
+        name = "values" if self.values is not None else "samples"
+        value = self.values if self.values is not None else self.samples
+        array = _numeric_array(value, name=name, ndim=1 if name == "values" else 2)
+        if array.size == 0 or (name == "samples" and array.shape[0] < 2):
+            raise ConfigurationError(f"{name} must contain features and enough sample rows")
+        array.flags.writeable = False
+        object.__setattr__(self, name, array)
+
+    @property
+    def kind(self) -> str:
+        """Return the explicit payload tag, never inferred polarity provenance."""
+        for name in ("values", "samples", "events", "spikes"):
+            if getattr(self, name) is not None:
+                return name
+        raise AssertionError("InputConfig has no payload")
+
+    @property
+    def features(self) -> int:
+        """Return source feature count, or encoded width for already-binned input."""
+        if self.values is not None:
+            return int(self.values.size)
+        if self.samples is not None:
+            return int(self.samples.shape[1])
+        if self.spikes is not None:
+            return int(self.spikes.shape[1])
+        assert self.channel_count is not None
+        return self.channel_count
+
+    def as_dict(self) -> dict[str, object]:
+        """Return a tagged JSON-compatible payload."""
+        if self.events is not None:
+            return {
+                "events": [
+                    {"time_ms": event.time_ms, "channel": event.channel, "polarity": event.polarity}
+                    for event in self.events
+                ],
+                "channel_count": self.channel_count,
+            }
+        array = self.values if self.values is not None else self.samples
+        if array is not None:
+            return {self.kind: array.tolist()}
+        assert self.spikes is not None
+        return {"spikes": self.spikes.tolist()}
 
 
 @dataclass(frozen=True, slots=True)
 class RateEncoderConfig:
-    """Validated settings for Bernoulli rate encoding."""
+    """Validated settings for the existing Bernoulli rate encoder."""
 
     seed: int
     max_expected_value: float | None = None
@@ -75,14 +166,14 @@ class RateEncoderConfig:
             object.__setattr__(
                 self,
                 "max_expected_value",
-                _positive_float(self.max_expected_value, name="max_expected_value"),
+                positive_float(self.max_expected_value, name="max_expected_value"),
             )
         _require_boolean(self.clip, name="clip")
 
 
 @dataclass(frozen=True, slots=True)
 class LinearLatencyEncoderConfig:
-    """Validated settings for linear latency encoding."""
+    """Full-window linear TTFS settings, including the existing raw range."""
 
     zero_policy: ZeroPolicy = ZeroPolicy.NONE
     min_expected_value: float = 0.0
@@ -94,15 +185,13 @@ class LinearLatencyEncoderConfig:
         object.__setattr__(self, "min_expected_value", lower)
         object.__setattr__(self, "max_expected_value", upper)
         object.__setattr__(
-            self,
-            "zero_policy",
-            _enum_value(self.zero_policy, ZeroPolicy, name="zero_policy"),
+            self, "zero_policy", _enum_value(self.zero_policy, ZeroPolicy, name="zero_policy")
         )
 
 
 @dataclass(frozen=True, slots=True)
 class ReciprocalLatencyEncoderConfig:
-    """Validated settings for reciprocal latency encoding."""
+    """The original scale-over-value latency rule and boundary policies."""
 
     scale: float
     out_of_range: OutOfRangePolicy = OutOfRangePolicy.ERROR
@@ -110,7 +199,7 @@ class ReciprocalLatencyEncoderConfig:
     type: EncoderType = field(default=EncoderType.RECIPROCAL_LATENCY, init=False)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "scale", _positive_float(self.scale, name="scale"))
+        object.__setattr__(self, "scale", positive_float(self.scale, name="scale"))
         object.__setattr__(
             self,
             "out_of_range",
@@ -123,8 +212,158 @@ class ReciprocalLatencyEncoderConfig:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class DirectEncoderConfig:
+    """Direct input has no sensor threshold or magnitude policy."""
+
+    type: EncoderType = field(default=EncoderType.DIRECT, init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class DeltaEncoderConfig:
+    """Positive threshold for adjacent sampled differences."""
+
+    delta_threshold: float
+    type: EncoderType = field(default=EncoderType.DELTA, init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "delta_threshold", positive_float(self.delta_threshold, name="delta_threshold")
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PoissonEncoderConfig:
+    """Continuous arrival rate and reproducible local random stream."""
+
+    seed: int
+    max_rate_hz: float
+    max_expected_value: float | None = None
+    type: EncoderType = field(default=EncoderType.POISSON, init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "seed", _non_negative_integer(self.seed, name="seed"))
+        object.__setattr__(
+            self, "max_rate_hz", positive_float(self.max_rate_hz, name="max_rate_hz")
+        )
+        if self.max_expected_value is not None:
+            object.__setattr__(
+                self,
+                "max_expected_value",
+                positive_float(self.max_expected_value, name="max_expected_value"),
+            )
+
+
+PopulationOutputConfig: TypeAlias = (
+    RateEncoderConfig | LinearLatencyEncoderConfig | PoissonEncoderConfig
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PopulationEncoderConfig:
+    """Ordered Gaussian centers, one width form, and one supported temporal stage."""
+
+    centers: NDArrayFloat
+    output: PopulationOutputConfig
+    sigma: float | None = None
+    sigmas: NDArrayFloat | None = None
+    type: EncoderType = field(default=EncoderType.POPULATION, init=False)
+
+    def __post_init__(self) -> None:
+        centers = _numeric_array(self.centers, name="centers", ndim=1)
+        if not centers.size:
+            raise ConfigurationError("centers must not be empty")
+        centers.flags.writeable = False
+        object.__setattr__(self, "centers", centers)
+        if self.sigma is not None and self.sigmas is not None:
+            raise ConfigurationError("sigma and sigmas are mutually exclusive")
+        if self.sigmas is None:
+            object.__setattr__(
+                self,
+                "sigma",
+                positive_float(1.0 if self.sigma is None else self.sigma, name="sigma"),
+            )
+        else:
+            widths = _numeric_array(self.sigmas, name="sigmas", ndim=2)
+            validate_shape(widths, (None, centers.size), name="sigmas")
+            if not widths.size or np.any(widths <= 0):
+                raise ConfigurationError("sigmas must contain finite positive widths")
+            widths.flags.writeable = False
+            object.__setattr__(self, "sigmas", widths)
+        if isinstance(self.output, LinearLatencyEncoderConfig):
+            if self.output.min_expected_value != 0 or self.output.max_expected_value != 1:
+                raise ConfigurationError("population linear output must use response range [0, 1]")
+        elif isinstance(self.output, (RateEncoderConfig, PoissonEncoderConfig)):
+            if self.output.max_expected_value is not None:
+                raise ConfigurationError("population output must not renormalize responses")
+            if isinstance(self.output, RateEncoderConfig) and self.output.clip:
+                raise ConfigurationError("population rate output has no clipping policy")
+        else:
+            raise ConfigurationError("population output must be linear_latency, rate, or poisson")
+
+
+@dataclass(frozen=True, slots=True)
+class RankOrderEncoderConfig:
+    """Competition ranking has no configurable magnitude or tie policy."""
+
+    type: EncoderType = field(default=EncoderType.RANK_ORDER, init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class BurstEncoderConfig:
+    """Fixed burst count and positive physical ISI bounds."""
+
+    burst_spikes: int
+    isi_min_ms: float
+    isi_max_ms: float
+    max_expected_value: float | None = None
+    type: EncoderType = field(default=EncoderType.BURST, init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "burst_spikes", validate_timesteps(self.burst_spikes, name="burst_spikes")
+        )
+        for name in ("isi_min_ms", "isi_max_ms", "max_expected_value"):
+            value = getattr(self, name)
+            if value is not None or name != "max_expected_value":
+                object.__setattr__(self, name, positive_float(value, name=name))
+        if self.isi_min_ms > self.isi_max_ms:
+            raise ConfigurationError("isi_min_ms must not exceed isi_max_ms")
+
+
+@dataclass(frozen=True, slots=True)
+class PhaseEncoderConfig:
+    """Positive physical period and a non-wrapping zero-magnitude policy."""
+
+    period_ms: float
+    max_expected_value: float | None = None
+    zero_policy: PhaseZeroPolicy = PhaseZeroPolicy.NONE
+    type: EncoderType = field(default=EncoderType.PHASE, init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "period_ms", positive_float(self.period_ms, name="period_ms"))
+        if self.max_expected_value is not None:
+            object.__setattr__(
+                self,
+                "max_expected_value",
+                positive_float(self.max_expected_value, name="max_expected_value"),
+            )
+        object.__setattr__(
+            self, "zero_policy", _enum_value(self.zero_policy, PhaseZeroPolicy, name="zero_policy")
+        )
+
+
 EncoderConfig: TypeAlias = (
-    RateEncoderConfig | LinearLatencyEncoderConfig | ReciprocalLatencyEncoderConfig
+    RateEncoderConfig
+    | LinearLatencyEncoderConfig
+    | ReciprocalLatencyEncoderConfig
+    | DirectEncoderConfig
+    | DeltaEncoderConfig
+    | PoissonEncoderConfig
+    | PopulationEncoderConfig
+    | RankOrderEncoderConfig
+    | BurstEncoderConfig
+    | PhaseEncoderConfig
 )
 
 
@@ -146,7 +385,7 @@ class OutputConfig:
 
 @dataclass(frozen=True, slots=True)
 class SimulationConfig:
-    """Complete validated configuration for one encoded simulation."""
+    """Complete validated configuration with explicit encoded network width."""
 
     simulation: SimulationSettings
     input: InputConfig
@@ -155,46 +394,32 @@ class SimulationConfig:
     output: OutputConfig
 
     def __post_init__(self) -> None:
-        input_features = self.input.values.size
-        network_features = self.network.weights.shape[1]
-        if input_features != network_features:
+        self.validate_input(self.input)
+
+    def validate_input(self, input_config: InputConfig) -> None:
+        """Validate an independent record against the same clock and network schema."""
+        width = validate_encoding_input(self.encoder, input_config, self.simulation)
+        network_width = self.network.weights.shape[1]
+        if width != network_width:
             raise ConfigurationError(
-                "input.values length must match network.weights input dimension; "
-                f"got {input_features} and {network_features}"
+                f"input.{input_config.kind} encoded width must match "
+                "network.weights input dimension; "
+                f"got {width} and {network_width}"
             )
+
+    def input_metadata(self, input_config: InputConfig | None = None) -> dict[str, object]:
+        """Describe channel identities and physical units for this input record."""
+        return input_metadata(
+            self.encoder, self.input if input_config is None else input_config, self.simulation
+        )
 
     def as_dict(self) -> dict[str, object]:
-        """Return the complete configuration as JSON-compatible values."""
-        encoder: dict[str, object] = {"type": self.encoder.type.value}
-        if isinstance(self.encoder, RateEncoderConfig):
-            encoder.update(
-                {
-                    "seed": self.encoder.seed,
-                    "max_expected_value": self.encoder.max_expected_value,
-                    "clip": self.encoder.clip,
-                }
-            )
-        elif isinstance(self.encoder, LinearLatencyEncoderConfig):
-            encoder.update(
-                {
-                    "zero_policy": self.encoder.zero_policy.value,
-                    "min_expected_value": self.encoder.min_expected_value,
-                    "max_expected_value": self.encoder.max_expected_value,
-                }
-            )
-        else:
-            encoder.update(
-                {
-                    "scale": self.encoder.scale,
-                    "out_of_range": self.encoder.out_of_range.value,
-                    "non_positive": self.encoder.non_positive.value,
-                }
-            )
-
+        """Return the complete effective configuration as JSON-compatible values."""
         return {
-            "simulation": {"timesteps": self.simulation.timesteps},
-            "input": {"values": self.input.values.tolist()},
-            "encoder": encoder,
+            "simulation": self.simulation.as_dict(),
+            "input": self.input.as_dict(),
+            "input_metadata": self.input_metadata(),
+            "encoder": encoder_to_dict(self.encoder),
             "network": {
                 "weights": self.network.weights.tolist(),
                 "threshold": self.network.threshold.tolist(),
@@ -211,107 +436,266 @@ class SimulationConfig:
         }
 
 
-def load_config(path: str | os.PathLike[str]) -> SimulationConfig:
-    """Load and validate a complete simulation configuration from ``path``."""
+def validate_encoding_input(
+    encoder: EncoderConfig, input_config: InputConfig, settings: SimulationSettings
+) -> int:
+    """Validate payload compatibility and return encoded width without generating spikes."""
+    if isinstance(encoder, DirectEncoderConfig):
+        allowed = {"events", "spikes"}
+    elif isinstance(encoder, DeltaEncoderConfig):
+        allowed = {"samples"}
+    else:
+        allowed = {"values"}
+    if input_config.kind not in allowed:
+        raise ConfigurationError(
+            f"encoder {encoder.type.value} requires input {' or '.join(sorted(allowed))}"
+        )
+    count = settings.timesteps
+    if input_config.samples is not None:
+        validate_shape(input_config.samples, (count + 1, None), name="input.samples")
+    if input_config.spikes is not None:
+        validate_shape(input_config.spikes, (count, None), name="input.spikes")
+    physical = isinstance(encoder, (PoissonEncoderConfig, BurstEncoderConfig, PhaseEncoderConfig))
+    if isinstance(encoder, PopulationEncoderConfig):
+        physical = isinstance(encoder.output, PoissonEncoderConfig)
+        if encoder.sigmas is not None:
+            validate_shape(
+                encoder.sigmas, (input_config.features, encoder.centers.size), name="sigmas"
+            )
+    if physical or input_config.events is not None:
+        _, _, duration = physical_window(count, settings.timestep_ms)
+        if input_config.events is not None and any(
+            event.time_ms >= duration for event in input_config.events
+        ):
+            raise ConfigurationError(
+                f"event time_ms must lie in the half-open window [0, {duration})"
+            )
+    if input_config.kind in {"events", "samples"}:
+        return 2 * input_config.features
+    if isinstance(encoder, PopulationEncoderConfig):
+        return input_config.features * int(encoder.centers.size)
+    return input_config.features
+
+
+def input_metadata(
+    encoder: EncoderConfig, input_config: InputConfig, settings: SimulationSettings
+) -> dict[str, object]:
+    """Describe known source features, encoded identities, and optional physical time."""
+    width = validate_encoding_input(encoder, input_config, settings)
+    channels: list[dict[str, object]] = []
+    for feature in range(input_config.features):
+        if input_config.kind in {"events", "samples"}:
+            for polarity in ("ON", "OFF"):
+                channels.append(
+                    {
+                        "index": len(channels),
+                        "label": f"feature[{feature}].{polarity}",
+                        "feature": feature,
+                        "polarity": polarity,
+                    }
+                )
+        elif isinstance(encoder, PopulationEncoderConfig):
+            for center_index, center in enumerate(encoder.centers):
+                sigma = (
+                    encoder.sigma
+                    if encoder.sigmas is None
+                    else float(encoder.sigmas[feature, center_index])
+                )
+                channels.append(
+                    {
+                        "index": len(channels),
+                        "label": f"feature[{feature}].center[{center_index}]",
+                        "feature": feature,
+                        "center_index": center_index,
+                        "center": float(center),
+                        "sigma": sigma,
+                    }
+                )
+        else:
+            direct = input_config.spikes is not None
+            channels.append(
+                {
+                    "index": feature,
+                    "label": f"{'channel' if direct else 'feature'}[{feature}]",
+                    "feature": None if direct else feature,
+                }
+            )
+    return {
+        "input_kind": input_config.kind,
+        "raw_feature_count": None if input_config.spikes is not None else input_config.features,
+        "encoded_channel_count": width,
+        "channel_map": channels,
+        "timestep_ms": settings.timestep_ms,
+        "duration_ms": None
+        if settings.timestep_ms is None
+        else settings.timesteps * settings.timestep_ms,
+    }
+
+
+def encoder_to_dict(encoder: EncoderConfig) -> dict[str, object]:
+    """Serialize effective representation and temporal-stage settings separately."""
+    result: dict[str, object] = {}
+    for descriptor in fields(encoder):
+        value = getattr(encoder, descriptor.name)
+        if descriptor.name == "output":
+            stage = encoder_to_dict(value)
+            allowed = _POPULATION_OUTPUT_FIELDS[value.type]
+            result["output"] = {key: item for key, item in stage.items() if key in allowed}
+        elif isinstance(value, np.ndarray):
+            result[descriptor.name] = value.tolist()
+        elif isinstance(value, StrEnum):
+            result[descriptor.name] = value.value
+        elif value is not None or descriptor.name == "max_expected_value":
+            result[descriptor.name] = value
+    return result
+
+
+def encoder_seed(encoder: EncoderConfig) -> int | None:
+    """Return the initial local RNG seed, including a population's temporal stage."""
+    if isinstance(encoder, PopulationEncoderConfig):
+        return encoder_seed(encoder.output)
+    return encoder.seed if isinstance(encoder, (RateEncoderConfig, PoissonEncoderConfig)) else None
+
+
+def read_config(path: str | os.PathLike[str]) -> dict[str, object]:
+    """Read TOML before resolving explicit CLI overrides and typed validation."""
     source = Path(path)
     try:
         with source.open("rb") as config_file:
-            document = tomllib.load(config_file)
+            return tomllib.load(config_file)
     except tomllib.TOMLDecodeError as error:
         raise ConfigurationError(f"{source}: invalid TOML: {error}") from error
     except OSError as error:
         raise ConfigurationError(f"{source}: unable to read configuration: {error}") from error
 
+
+def load_config(path: str | os.PathLike[str]) -> SimulationConfig:
+    """Load and validate a complete simulation configuration with source context."""
+    document = read_config(path)
     try:
-        return _parse_document(document)
-    except ConfigurationError as error:
-        raise ConfigurationError(f"{source}: {error}") from error
+        return parse_config(document)
+    except SpikeLabSNNError as error:
+        raise ConfigurationError(f"{path}: {error}") from error
 
 
-def _parse_document(document: dict[str, object]) -> SimulationConfig:
-    _reject_unknown(document, {"simulation", "input", "encoder", "network", "output"}, "root")
-    simulation = _simulation_settings(_table(document, "simulation"))
-    input_config = _input_config(_table(document, "input"))
-    encoder = _encoder_config(_table(document, "encoder"))
-    network = _network_config(_table(document, "network"))
-    output = _output_config(_table(document, "output"))
+def parse_config(document: dict[str, object]) -> SimulationConfig:
+    """Validate a complete effective document; derived metadata is recomputed."""
+    _reject_unknown(
+        document, {"simulation", "input", "encoder", "network", "output", "input_metadata"}, "root"
+    )
     return _with_field_context(
-        "input.values",
+        "input",
         SimulationConfig,
-        simulation,
-        input_config,
-        encoder,
-        network,
-        output,
+        parse_settings(_table(document, "simulation")),
+        parse_input(_table(document, "input")),
+        parse_encoder(_table(document, "encoder")),
+        _network_config(_table(document, "network")),
+        _output_config(_table(document, "output")),
     )
 
 
-def _simulation_settings(table: dict[str, object]) -> SimulationSettings:
-    _reject_unknown(table, {"timesteps"}, "simulation")
+def parse_settings(table: dict[str, object]) -> SimulationSettings:
+    """Parse step count and an optional physical resolution."""
+    _reject_unknown(table, {"timesteps", "timestep_ms"}, "simulation")
     return _with_field_context(
-        "simulation.timesteps", SimulationSettings, _required(table, "timesteps", "simulation")
+        "simulation",
+        SimulationSettings,
+        _required(table, "timesteps", "simulation"),
+        table.get("timestep_ms"),
     )
 
 
-def _input_config(table: dict[str, object]) -> InputConfig:
-    _reject_unknown(table, {"values"}, "input")
-    return _with_field_context("input.values", InputConfig, _required(table, "values", "input"))
+def parse_input(table: dict[str, object]) -> InputConfig:
+    """Parse exactly one tagged payload, including strictly typed signed events."""
+    _reject_unknown(table, {"values", "samples", "events", "spikes", "channel_count"}, "input")
+    parameters = dict(table)
+    if "events" in parameters:
+        raw_events = parameters["events"]
+        if not isinstance(raw_events, (list, tuple)):
+            raise ConfigurationError("input.events must be an array of records")
+        events: list[SpikeEvent] = []
+        for index, raw in enumerate(raw_events):
+            context = f"input.events[{index}]"
+            if not isinstance(raw, dict):
+                raise ConfigurationError(f"{context} must be an event record")
+            _reject_unknown(raw, {"time_ms", "channel", "polarity"}, context)
+            events.append(
+                _with_field_context(
+                    context,
+                    SpikeEvent,
+                    _required(raw, "time_ms", context),
+                    _required(raw, "channel", context),
+                    _required(raw, "polarity", context),
+                )
+            )
+        parameters["events"] = tuple(events)
+    return _with_field_context("input", InputConfig, **parameters)
 
 
-def _encoder_config(table: dict[str, object]) -> EncoderConfig:
-    raw_type = _required(table, "type", "encoder")
-    encoder_type = _with_field_context(
-        "encoder.type", _enum_value, raw_type, EncoderType, name="type"
+_POPULATION_OUTPUT_FIELDS = {
+    EncoderType.LINEAR_LATENCY: {"type", "zero_policy"},
+    EncoderType.RATE: {"type", "seed"},
+    EncoderType.POISSON: {"type", "seed", "max_rate_hz"},
+}
+_ENCODER_CLASSES: dict[EncoderType, type[EncoderConfig]] = {
+    EncoderType.RATE: RateEncoderConfig,
+    EncoderType.LINEAR_LATENCY: LinearLatencyEncoderConfig,
+    EncoderType.RECIPROCAL_LATENCY: ReciprocalLatencyEncoderConfig,
+    EncoderType.DIRECT: DirectEncoderConfig,
+    EncoderType.DELTA: DeltaEncoderConfig,
+    EncoderType.POISSON: PoissonEncoderConfig,
+    EncoderType.POPULATION: PopulationEncoderConfig,
+    EncoderType.RANK_ORDER: RankOrderEncoderConfig,
+    EncoderType.BURST: BurstEncoderConfig,
+    EncoderType.PHASE: PhaseEncoderConfig,
+}
+
+
+def parse_encoder(table: dict[str, object]) -> EncoderConfig:
+    """Parse only settings applicable to the selected concrete encoder."""
+    mode = _with_field_context(
+        "encoder.type", _enum_value, _required(table, "type", "encoder"), EncoderType, name="type"
     )
-
-    if encoder_type is EncoderType.RATE:
-        allowed = {"type", "seed", "max_expected_value", "clip"}
-        _reject_unknown(table, allowed, "encoder")
-        return _with_field_context(
-            "encoder",
-            RateEncoderConfig,
-            seed=_required(table, "seed", "encoder"),
-            max_expected_value=table.get("max_expected_value"),
-            clip=table.get("clip", False),
+    constructor: Callable[..., EncoderConfig] = _ENCODER_CLASSES[mode]
+    descriptors = fields(_ENCODER_CLASSES[mode])
+    allowed = {descriptor.name for descriptor in descriptors}
+    _reject_unknown(table, allowed, "encoder")
+    parameters = {key: value for key, value in table.items() if key != "type"}
+    if mode is EncoderType.POPULATION:
+        for name in ("sigma", "sigmas"):
+            if name in parameters and parameters[name] is None:
+                raise ConfigurationError(f"encoder.{name} must be supplied as a numeric width")
+        output = _table(table, "output")
+        output_mode = _enum_value(
+            _required(output, "type", "encoder.output"), EncoderType, name="output.type"
         )
-    if encoder_type is EncoderType.LINEAR_LATENCY:
-        allowed = {"type", "zero_policy", "min_expected_value", "max_expected_value"}
-        _reject_unknown(table, allowed, "encoder")
-        return _with_field_context(
-            "encoder",
-            LinearLatencyEncoderConfig,
-            zero_policy=table.get("zero_policy", ZeroPolicy.NONE),
-            min_expected_value=table.get("min_expected_value", 0.0),
-            max_expected_value=table.get("max_expected_value", 1.0),
-        )
-
-    _reject_unknown(table, {"type", "scale", "out_of_range", "non_positive"}, "encoder")
-    return _with_field_context(
-        "encoder",
-        ReciprocalLatencyEncoderConfig,
-        scale=_required(table, "scale", "encoder"),
-        out_of_range=table.get("out_of_range", OutOfRangePolicy.ERROR),
-        non_positive=table.get("non_positive", NonPositivePolicy.NO_SPIKE),
-    )
+        if output_mode not in _POPULATION_OUTPUT_FIELDS:
+            raise ConfigurationError("encoder.output.type must be linear_latency, rate, or poisson")
+        _reject_unknown(output, _POPULATION_OUTPUT_FIELDS[output_mode], "encoder.output")
+        parameters["output"] = parse_encoder(output)
+    for descriptor in descriptors:
+        if (
+            descriptor.init
+            and descriptor.default is MISSING
+            and descriptor.default_factory is MISSING
+        ):
+            _required(parameters, descriptor.name, "encoder")
+    return _with_field_context("encoder", constructor, **parameters)
 
 
 def _network_config(table: dict[str, object]) -> DenseLIFNetwork:
-    fields = {"weights", "threshold", "beta", "reset_mode", "initial_membrane"}
-    _reject_unknown(table, fields, "network")
+    allowed = {"weights", "threshold", "beta", "reset_mode", "initial_membrane"}
+    _reject_unknown(table, allowed, "network")
     return _with_field_context(
         "network",
         DenseLIFNetwork,
-        weights=_required(table, "weights", "network"),
-        threshold=_required(table, "threshold", "network"),
-        beta=_required(table, "beta", "network"),
-        reset_mode=_required(table, "reset_mode", "network"),
-        initial_membrane=_required(table, "initial_membrane", "network"),
+        **{key: _required(table, key, "network") for key in sorted(allowed)},
     )
 
 
 def _output_config(table: dict[str, object]) -> OutputConfig:
-    fields = {"directory", "save_json", "save_npz", "save_plots"}
-    _reject_unknown(table, fields, "output")
+    allowed = {"directory", "save_json", "save_npz", "save_plots"}
+    _reject_unknown(table, allowed, "output")
     return _with_field_context(
         "output",
         OutputConfig,
@@ -329,32 +713,29 @@ def _table(document: dict[str, object], name: str) -> dict[str, object]:
     return value
 
 
-def _required(table: dict[str, object], field: str, section: str) -> object:
+def _required(table: dict[str, object], name: str, section: str) -> object:
     try:
-        return table[field]
+        return table[name]
     except KeyError as error:
-        name = field if section == "root" else f"{section}.{field}"
-        raise ConfigurationError(f"missing required field '{name}'") from error
+        field_name = name if section == "root" else f"{section}.{name}"
+        raise ConfigurationError(f"missing required field '{field_name}'") from error
 
 
 def _reject_unknown(table: dict[str, object], allowed: set[str], section: str) -> None:
     unknown = table.keys() - allowed
     if unknown:
-        field = sorted(unknown)[0]
-        name = field if section == "root" else f"{section}.{field}"
-        raise ConfigurationError(f"unknown field '{name}'")
+        name = sorted(unknown)[0]
+        field_name = name if section == "root" else f"{section}.{name}"
+        raise ConfigurationError(f"unknown field '{field_name}'")
 
 
 def _with_field_context(
-    field: str,
-    function: Callable[..., ReturnT],
-    *args: object,
-    **kwargs: object,
+    field_name: str, function: Callable[..., ReturnT], *args: object, **kwargs: object
 ) -> ReturnT:
     try:
         return function(*args, **kwargs)
     except SpikeLabSNNError as error:
-        raise ConfigurationError(f"field '{field}': {error}") from error
+        raise ConfigurationError(f"field '{field_name}': {error}") from error
 
 
 def _enum_value(value: object, enum_type: type[EnumT], *, name: str) -> EnumT:
@@ -367,13 +748,23 @@ def _enum_value(value: object, enum_type: type[EnumT], *, name: str) -> EnumT:
         raise ConfigurationError(f"{name} must be one of {supported}; got {value!r}") from error
 
 
-def _positive_float(value: object, *, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real):
-        raise ConfigurationError(f"{name} must be finite and greater than zero; got {value!r}")
-    normalized = float(value)
-    if not np.isfinite(normalized) or normalized <= 0:
-        raise ConfigurationError(f"{name} must be finite and greater than zero; got {value!r}")
-    return normalized
+def _numeric_array(value: object, *, name: str, ndim: int) -> NDArrayFloat:
+    _reject_boolean_numbers(value, name=name)
+    try:
+        array = np.asarray(value)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ConfigurationError(f"{name} must be a rectangular array of real numbers") from error
+    if array.dtype.kind not in "iuf":
+        raise ConfigurationError(f"{name} must contain only real numbers, not booleans or strings")
+    return as_float_array(array, name=name, ndim=ndim)
+
+
+def _reject_boolean_numbers(value: object, *, name: str) -> None:
+    if isinstance(value, (bool, np.bool_)):
+        raise ConfigurationError(f"{name} must contain real numbers, not booleans")
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _reject_boolean_numbers(item, name=name)
 
 
 def _non_negative_integer(value: object, *, name: str) -> int:
@@ -394,14 +785,31 @@ def _path_value(value: object, *, name: str) -> Path:
 
 
 __all__ = [
+    "BurstEncoderConfig",
+    "DeltaEncoderConfig",
+    "DirectEncoderConfig",
     "EncoderConfig",
     "EncoderType",
     "InputConfig",
     "LinearLatencyEncoderConfig",
     "OutputConfig",
+    "PhaseEncoderConfig",
+    "PoissonEncoderConfig",
+    "PopulationEncoderConfig",
+    "PopulationOutputConfig",
+    "RankOrderEncoderConfig",
     "RateEncoderConfig",
     "ReciprocalLatencyEncoderConfig",
     "SimulationConfig",
     "SimulationSettings",
+    "encoder_seed",
+    "encoder_to_dict",
+    "input_metadata",
     "load_config",
+    "parse_config",
+    "parse_encoder",
+    "parse_input",
+    "parse_settings",
+    "read_config",
+    "validate_encoding_input",
 ]

@@ -1,7 +1,7 @@
 # SpikeLab SNN Architecture
 
-**Status:** Authoritative for `v0.1.0` organization\
-**Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD.md`, `docs/adr/0001-core-design.md`
+**Status:** Authoritative for `v0.2.0` organization\
+**Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`
 
 ## Architectural goals
 
@@ -43,12 +43,23 @@ src/spikelab_snn/
 ├── __main__.py          # python -m entry point
 ├── cli.py               # CLI parsing, exit-code mapping, text/JSON presentation
 ├── config.py            # immutable configuration and TOML translation
+├── configured.py        # shared encoder construction, typed application, single-run execution
+├── presets.py           # installed handwritten configurations without repository-file access
+├── sequential.py        # whole-dataset validation, independent runs, advancing RNG and artifacts
 ├── types.py             # array aliases, enums, protocols, result types
 ├── validation.py        # shared finite, shape, dtype, and range validation
 ├── exceptions.py        # project exception hierarchy
 ├── encoding/
 │   ├── rate.py          # Bernoulli rate encoder
-│   └── latency.py       # linear and reciprocal latency encoders
+│   ├── latency.py       # linear and reciprocal latency encoders
+│   ├── direct.py        # signed events or already-binned Boolean input
+│   ├── delta.py         # adjacent sample transitions into ON/OFF channels
+│   ├── poisson.py       # continuous arrivals with local RNG
+│   ├── population.py    # Gaussian responses and the three supported temporal outputs
+│   ├── rank.py          # competition-rank timing
+│   ├── burst.py         # fixed-count physical ISI schedules
+│   ├── phase.py         # periodic physical phase with explicit zero policy
+│   └── _common.py       # internal physical/normalization validation and bounded scheduling
 ├── neurons/
 │   └── lif.py           # vectorized discrete LIF state transition
 ├── network.py           # dense projection and network composition
@@ -80,6 +91,12 @@ Public functions accept array-like inputs only where their contract says so, val
 
 Configuration objects are frozen dataclasses or an equivalently immutable typed representation. Construction normalizes scalar thresholds and decay values into vectors. TOML parsing produces plain validated configuration; it never dynamically imports classes or executes code.
 
+`InputConfig` selects exactly one tagged payload: `values`, `samples`, `events` with `channel_count`, or Boolean `spikes`. Raw feature count `F` and encoded width `E` are distinct; `N_in` in the core tables means `E`. ON/OFF uses `2F` channels; population uses `F*K`; existing static methods use `F`; direct spikes already contain `E`. Weight columns must match the encoded schema.
+
+`SimulationSettings` stores `timesteps` and optional `timestep_ms`. Physical encoders require explicit resolution, but configuration never converts LIF decay to a physical time constant. `input_metadata` derives channel identity and known provenance; stored metadata is not trusted to redefine dimensions.
+
+CLI processing reads plain TOML, merges only explicit overrides, then parses the effective configuration. The frozen configuration drives execution, reports, and saved artifacts. `configured.build_encoder` constructs a concrete encoder; `configured.encode_input` applies its typed payload. A single run uses `configured.run_config`. Sequential orchestration constructs once, validates and encodes every record before effects, then calls the unchanged simulator independently per record. RNG state alone advances between records.
+
 ### Simulation result
 
 `SimulationResult` is immutable or effectively immutable and contains:
@@ -97,7 +114,7 @@ Stored arrays are owned by the result and exposed read-only. The simulation neve
 
 ### Encoding
 
-Encoders convert static values into time-major boolean spike arrays. They own encoding-specific policy validation. Random encoders require a caller-provided generator or create a local generator from an explicit seed; they never use NumPy global RNG state.
+Encoders convert explicitly typed input values into time-major Boolean spike arrays. Static values retain the original encoder protocol; sampled signals, signed events, and already-encoded matrices are separate validated input forms. Raw feature count and encoded channel count are distinct. Population first computes Gaussian strengths, then delegates to one of three supported spike encoders. Numerical encoders own policy validation and never depend on configuration or CLI modules. Stochastic encoders use a local generator and never NumPy global RNG state. A configured execution boundary shares construction, typed input application, and channel/clock metadata between single and sequential simulations. See [ADR-0002](adr/0002-encoding-inputs-and-clock.md).
 
 ### Network and neurons
 
@@ -161,7 +178,7 @@ The project exception hierarchy begins with `SpikeLabSNNError` and distinguishes
 
 MVP extension points are ordinary typed interfaces, not a runtime plugin registry:
 
-- a new encoder implements the documented encoder protocol and returns `(T, N_in)` boolean spikes;
+- an encoder returns `(T, E)` Boolean spikes, where the explicit input schema determines encoded width `E`; expanded weights must match that width;
 - a new decoder consumes immutable output spikes and returns a typed summary;
 - a new serializer consumes a completed result without affecting simulation;
 - a new visualization consumes a completed result and remains optional.

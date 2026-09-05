@@ -14,8 +14,10 @@ Use this checklist before requesting review. Mark an item not applicable only wh
 ## Implementation contracts
 
 - [ ] Production code is typed and documented according to repository conventions.
-- [ ] Spike arrays remain time-major `numpy.bool_` arrays with shape `(timesteps, features)`.
-- [ ] Weights remain `numpy.float64` arrays with shape `(output_neurons, input_features)` by default.
+- [ ] Spike arrays remain time-major `numpy.bool_` arrays with shape `(timesteps, E)`.
+- [ ] Weights remain `numpy.float64` arrays with shape `(output_neurons, E)` by default.
+- [ ] Raw features `F` and encoded channels `E` are distinguished, including expansion order and direct-input provenance.
+- [ ] Physical encoders require an explicit clock and obey half-open floor binning without changing LIF decay semantics.
 - [ ] Numerical behavior uses `I[t] = W @ X[t]` and the update order in `docs/math-spec.md`.
 - [ ] Caller-owned arrays are not mutated unexpectedly.
 - [ ] Random behavior uses an injected local `numpy.random.Generator`, never global RNG state.

@@ -1,0 +1,26 @@
+[simulation]
+timesteps = 1000
+timestep_ms = 1
+
+[input]
+values = [3]
+
+[encoder]
+seed = 7
+max_rate_hz = 10
+max_expected_value = 5
+type = "poisson"
+
+[network]
+weights = [[1]]
+threshold = [0.5]
+beta = [0]
+reset_mode = "hard"
+initial_membrane = [0]
+
+[output]
+directory = "artifacts/handwritten-poisson"
+save_json = true
+save_npz = true
+save_plots = false
+
