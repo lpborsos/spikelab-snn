@@ -227,22 +227,36 @@ spikelab-snn simulate --config examples/handwritten-reciprocal-latency.toml
 spikelab-snn inspect --result <artifact-directory-printed-by-simulate>
 ```
 
+Append `--help` at any command level for grouped options, accepted choices and aliases, numeric bounds, units, input schemas, and examples:
+
+```bash
+spikelab-snn --help
+spikelab-snn encode --help
+spikelab-snn encode population --help
+spikelab-snn demo handwritten --help
+spikelab-snn simulate --help
+spikelab-snn inspect --help
+python benchmarks/benchmark_dense_lif.py --help
+```
+
+Encoder help labels which modes accept each option; irrelevant options remain errors. Defaults in parameter descriptions apply only when no configured value resolves. `--encode MODE` lists canonical names and maps every accepted alias rather than leaving `MODE` unexplained.
+
 Successful commands use ASCII tables; `--json` produces undecorated machine-readable output. Timeline presentation transposes arrays only for display. Expanded inputs use explicit `feature[i].ON`, `feature[i].OFF`, or `feature[i].center[j]` labels in an input table separate from output-neuron timelines. Already-binned columns use identity `channel[i]` labels and do not invent source features. First-spike times remain zero-based step indices.
 
 Every canonical encoder is available as `encode MODE --config FILE` or through explicit CLI input and parameters. `encode latency --method linear|reciprocal` remains supported. Simulation accepts `--encode MODE`; `linear`, `linear-latency`, `reciprocal`, `reciprocal-latency`, and `temporal` retain their aliases.
 
-| Mode                 | Method-specific CLI settings                                                      |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `rate`               | `--seed`, optional `--max-expected-value`, `--clip` / `--no-clip`                 |
-| `linear_latency`     | `--min-expected-value`, `--max-expected-value`, \`--zero-policy none              |
-| `reciprocal_latency` | `--scale`, `--out-of-range`, `--non-positive`                                     |
-| `direct`             | `--events-json` with `--channel-count`, or `--spikes-json`                        |
-| `delta`              | `--samples-json`, `--delta-threshold`                                             |
-| `poisson`            | `--seed`, `--max-rate-hz`, optional `--max-expected-value`                        |
-| `population`         | `--centers`, either `--sigma` or `--sigmas-json`, `--output-encoder`              |
-| `rank_order`         | No method-specific settings                                                       |
-| `burst`              | `--burst-spikes`, `--isi-min-ms`, `--isi-max-ms`, optional `--max-expected-value` |
-| `phase`              | `--period-ms`, \`--zero-policy none                                               |
+| Mode                 | Method-specific CLI settings                                                         |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| `rate`               | `--seed`, optional `--max-expected-value`, `--clip` / `--no-clip`                    |
+| `linear_latency`     | `--min-expected-value`, `--max-expected-value`, `--zero-policy` (`none` or `last`)   |
+| `reciprocal_latency` | `--scale`, `--out-of-range`, `--non-positive`                                        |
+| `direct`             | `--events-json` with `--channel-count`, or `--spikes-json`                           |
+| `delta`              | `--samples-json`, `--delta-threshold`                                                |
+| `poisson`            | `--seed`, `--max-rate-hz`, optional `--max-expected-value`                           |
+| `population`         | `--centers`, either `--sigma` or `--sigmas-json`, `--output-encoder`                 |
+| `rank_order`         | No method-specific settings                                                          |
+| `burst`              | `--burst-spikes`, `--isi-min-ms`, `--isi-max-ms`, optional `--max-expected-value`    |
+| `phase`              | `--period-ms`, `--zero-policy` (`none` or `period`), optional `--max-expected-value` |
 
 Population output is exactly `linear_latency`, `rate`, or `poisson`. Its separate settings are `--output-zero-policy`, `--output-seed`, and `--output-max-rate-hz`, accepted only by their applicable stage. Gaussian width defaults to scalar `1.0`; `--sigmas-json` is an exact `(F, K)` matrix, not a broadcast vector.
 

@@ -19,6 +19,13 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 - `--no-clip` can disable configured Bernoulli clipping. `--normalized` clears optional magnitude scaling. Explicit width-form overrides replace the other configured form, while conflicting explicit forms remain errors.
 - Sequential input accepts explicitly tagged samples, events, and Boolean matrices alongside existing static vectors. The complete dataset is validated and encoded before effects; only the local RNG stream advances between independent records.
 - Standalone JSON adds effective configuration and input metadata while retaining prior trace fields. Irrelevant CLI options are rejected instead of ignored.
+- All CLI help screens now group and explain options, list encoder choices and aliases, document input schemas, units, bounds, defaults, and override rules, and include usage examples. Long option names remain intact when help wraps. Benchmark help also explains every argument and its default.
+
+### Fixed
+
+- In-window physical events remain in the final bin when floating-point division rounds their index up to the step count. Direct input still rejects the actual duration endpoint; generated late events remain excluded.
+- Burst ISIs now evaluate the specified interpolation expression, avoiding a rounding-induced merge at bin boundaries. Maximum magnitude retains the exact configured minimum ISI.
+- Delta reports and saved metadata now identify each output row as an adjacent sample transition, including during sequential runs and inspection.
 
 ### Preserved
 

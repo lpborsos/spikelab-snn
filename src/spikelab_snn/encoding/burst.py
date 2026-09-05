@@ -46,7 +46,9 @@ class BurstEncoder:
         """Interpolate physical ISIs, then bin each finite arithmetic schedule."""
         count, step, duration = physical_window(timesteps, self._timestep_ms)
         strengths = normalized_values(values, self._max_expected_value)
-        intervals = (1.0 - strengths) * self._isi_max_ms + strengths * self._isi_min_ms
+        intervals = self._isi_max_ms - strengths * (self._isi_max_ms - self._isi_min_ms)
+        # Preserve the specified endpoint when subtracting large ISIs loses the minimum.
+        intervals[strengths == 1.0] = self._isi_min_ms
         spikes = np.zeros((count, strengths.size), dtype=np.bool_)
         for channel, interval in enumerate(intervals):
             fill_periodic_channel(

@@ -92,7 +92,8 @@ def fill_periodic_channel(
             except OverflowError:
                 last_ms = inf
         stop = spikes.size if last_ms >= duration_ms else floor(last_ms / step_ms) + 1
-        spikes[floor(offset_ms / step_ms) : stop] = True
+        start = min(floor(offset_ms / step_ms), spikes.size - 1)
+        spikes[start:stop] = True
         return
     visible_count = ceil((duration_ms - offset_ms) / interval_ms)
     if event_count is not None:
@@ -100,4 +101,6 @@ def fill_periodic_channel(
     times = offset_ms + np.arange(visible_count, dtype=np.float64) * interval_ms
     times = times[times < duration_ms]
     indices = np.floor(times / step_ms).astype(np.intp)
-    spikes[indices[indices < spikes.size]] = True
+    # Only in-window times remain; division can still round the final index up to T.
+    np.minimum(indices, spikes.size - 1, out=indices)
+    spikes[indices] = True

@@ -75,12 +75,50 @@ def _positive_integer(value: str) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the benchmark and emit its environment and measurements as JSON."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-features", type=_positive_integer, default=100)
-    parser.add_argument("--output-neurons", type=_positive_integer, default=100)
-    parser.add_argument("--timesteps", type=_positive_integer, default=1_000)
-    parser.add_argument("--repeats", type=_positive_integer, default=5)
-    parser.add_argument("--seed", type=int, default=7)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=(
+            "Writes JSON with dimensions, total output spikes, median/minimum simulation "
+            "time in seconds, and environment versions. Input/network construction is "
+            "outside the timed region. Results are informational, not a performance gate."
+        ),
+    )
+    parser.add_argument(
+        "--input-features",
+        type=_positive_integer,
+        default=100,
+        metavar="N",
+        help="Positive integer encoded input-channel count (weight-matrix columns).",
+    )
+    parser.add_argument(
+        "--output-neurons",
+        type=_positive_integer,
+        default=100,
+        metavar="N",
+        help="Positive integer output-neuron count (weight-matrix rows).",
+    )
+    parser.add_argument(
+        "--timesteps",
+        type=_positive_integer,
+        default=1_000,
+        metavar="T",
+        help="Positive integer simulation step count per repetition; no physical time units.",
+    )
+    parser.add_argument(
+        "--repeats",
+        type=_positive_integer,
+        default=5,
+        metavar="N",
+        help="Positive integer number of timed runs using the same input and fresh membrane state.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=7,
+        metavar="N",
+        help="Non-negative integer local RNG seed for input spikes and network weights.",
+    )
     arguments = parser.parse_args(argv)
     print(
         json.dumps(

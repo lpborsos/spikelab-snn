@@ -80,9 +80,9 @@ class PoissonEncoder:
                 if arrival_ms <= elapsed_ms:
                     continue
                 elapsed_ms = arrival_ms
-                index = floor(elapsed_ms / step_ms)
-                if index < count:
-                    spikes[index, channel] = True
+                # The arrival is in-window even if division rounds its index up to T.
+                index = min(floor(elapsed_ms / step_ms), count - 1)
+                spikes[index, channel] = True
         return spikes
 
 

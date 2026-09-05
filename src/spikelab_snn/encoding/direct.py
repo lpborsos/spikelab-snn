@@ -64,7 +64,8 @@ class DirectEncoder:
                 raise EncodingError(
                     f"events[{index}] time_ms must be within [0, {duration}); got {event.time_ms}"
                 )
-            row = floor(event.time_ms / step)
+            # An in-window timestamp can divide to T after floating-point rounding.
+            row = min(floor(event.time_ms / step), timestep_count - 1)
             column = 2 * event.channel + (event.polarity == -1)
             spikes[row, column] = True
         return spikes

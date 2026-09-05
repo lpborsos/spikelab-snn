@@ -6,6 +6,7 @@ import argparse
 import json
 import secrets
 import sys
+import textwrap
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -46,73 +47,287 @@ from spikelab_snn.serialization import (
 from spikelab_snn.types import ResetMode, SimulationResult, SpikeArray
 
 
+class _HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """Wrap prose without splitting option names; preserve example line breaks."""
+
+    def _split_lines(self, text: str, width: int) -> list[str]:
+        return textwrap.wrap(
+            " ".join(text.split()), width, break_long_words=False, break_on_hyphens=False
+        )
+
+    def _fill_text(self, text: str, width: int, indent: str) -> str:
+        if "\n" in text:
+            return super()._fill_text(text, width, indent)
+        return textwrap.fill(
+            text,
+            width,
+            initial_indent=indent,
+            subsequent_indent=indent,
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the complete command-line parser."""
     parser = argparse.ArgumentParser(
-        prog="spikelab-snn", description="Inspect and run SpikeLab SNN simulations."
+        prog="spikelab-snn",
+        description="Encode inputs, run discrete LIF simulations, and inspect saved traces.",
+        formatter_class=_HelpFormatter,
+        epilog=(
+            "Getting started:\n"
+            "  spikelab-snn demo handwritten\n"
+            "  spikelab-snn encode --help\n"
+            "  spikelab-snn simulate --help\n\n"
+            "Use COMMAND --help for options, input formats, and examples.\n"
+            "The same commands are available through python -m spikelab_snn."
+        ),
     )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    commands = parser.add_subparsers(dest="command", metavar="COMMAND")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show the installed package version and exit.",
+    )
+    commands = parser.add_subparsers(dest="command", title="commands", metavar="COMMAND")
 
-    demo = commands.add_parser("demo", help="Run a bundled demonstration.")
-    demo_commands = demo.add_subparsers(dest="demo", metavar="DEMO", required=True)
-    handwritten = demo_commands.add_parser("handwritten", help="Run a complete teaching example.")
-    handwritten.add_argument(
+    demo = commands.add_parser(
+        "demo",
+        help="Run a bundled demonstration.",
+        description="Run a complete teaching example without a configuration file.",
+        formatter_class=_HelpFormatter,
+        epilog="Example:\n  spikelab-snn demo handwritten --encode delta",
+    )
+    demo_commands = demo.add_subparsers(
+        dest="demo", title="demonstrations", metavar="DEMO", required=True
+    )
+    handwritten = demo_commands.add_parser(
+        "handwritten",
+        help="Run a complete teaching example.",
+        usage="%(prog)s [OPTIONS]",
+        description=(
+            "Run a bundled input, encoder, and matching LIF network. Defaults to the "
+            "reciprocal_latency example. Explicit options override the selected preset; "
+            "omitted options retain its values, including stochastic seeds."
+        ),
+        formatter_class=_HelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  spikelab-snn demo handwritten --encode delta\n"
+            "  spikelab-snn demo handwritten --encode direct --direct-input spikes\n"
+            "  spikelab-snn demo handwritten --encode population --output-encoder rate\n"
+            "  spikelab-snn demo handwritten --output artifacts/demo\n\n"
+            "Changing input width or population centers must still match the preset's\n"
+            "weight columns. Use simulate --config FILE for a different network."
+        ),
+    )
+    artifacts = handwritten.add_argument_group("artifact output")
+    artifacts.add_argument(
         "--output",
         type=Path,
         metavar="DIRECTORY",
-        help="Save artifacts; JSON and NPZ are the default formats.",
+        help=(
+            "Artifact path base; creates an epoch-nanosecond-prefixed sibling directory. "
+            "Without this option no files are saved. With it, JSON and NPZ are saved "
+            "unless explicit --save-* formats are selected."
+        ),
     )
-    handwritten.add_argument("--save-json", action="store_true", help="Save summary.json.")
-    handwritten.add_argument("--save-npz", action="store_true", help="Save traces.npz.")
-    handwritten.add_argument("--save-csv", action="store_true", help="Save trace CSV files.")
+    artifacts.add_argument(
+        "--save-json",
+        action="store_true",
+        help="Save summary.json metadata; requires --output. Combine with other --save-* flags.",
+    )
+    artifacts.add_argument(
+        "--save-npz",
+        action="store_true",
+        help="Save all five lossless trace arrays in traces.npz; requires --output.",
+    )
+    artifacts.add_argument(
+        "--save-csv",
+        action="store_true",
+        help="Save input/output spikes and pre/post-reset membrane CSV files; requires --output.",
+    )
     handwritten.add_argument(
         "--direct-input",
         choices=("events", "spikes"),
-        help="Select the direct demonstration payload.",
+        help=(
+            "Direct demo only: events = timestamped ON/OFF records (default); "
+            "spikes = the equivalent Boolean matrix without a physical clock."
+        ),
     )
     _add_encoder_arguments(handwritten)
     _add_json_argument(handwritten)
     handwritten.set_defaults(handler=_demo_handwritten)
 
-    encode = commands.add_parser("encode", help="Encode a typed input as Boolean spike trains.")
-    encode_commands = encode.add_subparsers(dest="encoder", metavar="ENCODER", required=True)
+    encode = commands.add_parser(
+        "encode",
+        help="Encode a typed input as Boolean spike trains.",
+        description=(
+            "Encode one input without running a network or writing artifacts. Supply "
+            "input, clock, and encoder settings through flags or --config FILE."
+        ),
+        formatter_class=_HelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  spikelab-snn encode rate --values 0.1 0.8 --timesteps 6 --seed 7\n"
+            "  spikelab-snn encode delta --config examples/handwritten-delta.toml\n\n"
+            "Use encode ENCODER --help for parameters. Canonical encoder names are\n"
+            "listed above; encode latency also accepts --method linear or reciprocal."
+        ),
+    )
+    encode_commands = encode.add_subparsers(
+        dest="encoder", title="encoders", metavar="ENCODER", required=True
+    )
+    descriptions = {
+        EncoderType.RATE: "Bernoulli draws per step with normalized value as spike probability.",
+        EncoderType.LINEAR_LATENCY: "One first spike per value, using full-window linear TTFS.",
+        EncoderType.RECIPROCAL_LATENCY: "One spike at zero-based index ceil(scale / value) - 1.",
+        EncoderType.DIRECT: "Pass through Boolean spikes or bin signed timestamped ON/OFF events.",
+        EncoderType.DELTA: "Encode adjacent sample changes into feature-major ON/OFF channels.",
+        EncoderType.POISSON: "Generate continuous exponential arrivals at magnitude-scaled rates.",
+        EncoderType.POPULATION: "Gaussian features followed by linear TTFS, rate, or Poisson.",
+        EncoderType.RANK_ORDER: "Fire at the count of strictly greater values; ties share a step.",
+        EncoderType.BURST: "Fixed event count, starting at zero, with magnitude-dependent spacing.",
+        EncoderType.PHASE: "Repeat magnitude-dependent offsets within a physical period.",
+    }
     for mode in EncoderType:
-        command = encode_commands.add_parser(mode.value, help=f"Use {mode.value} encoding.")
-        command.add_argument("--config", type=Path, help="Read input, encoder and clock from TOML.")
+        command = encode_commands.add_parser(
+            mode.value,
+            help=descriptions[mode],
+            description=descriptions[mode],
+            usage="%(prog)s [OPTIONS]",
+            formatter_class=_HelpFormatter,
+            epilog=_ENCODING_HELP_EPILOG,
+        )
+        command.add_argument(
+            "--config",
+            type=Path,
+            metavar="FILE",
+            help=(
+                "UTF-8 TOML supplying [input], [encoder], and [simulation]; network/output "
+                "tables are not needed. This subcommand selects the encoder. Explicit flags "
+                "override TOML; omitted fields retain settings within the same mode."
+            ),
+        )
         _add_encoder_arguments(command, selection=False)
         _add_json_argument(command)
         command.set_defaults(handler=_encode)
-    latency = encode_commands.add_parser("latency", help="Use linear or reciprocal latency.")
+    latency = encode_commands.add_parser(
+        "latency",
+        help="Select linear TTFS or reciprocal latency with --method.",
+        usage="%(prog)s [OPTIONS]",
+        description="Encode first-spike timing using the linear or reciprocal formula.",
+        formatter_class=_HelpFormatter,
+        epilog=_ENCODING_HELP_EPILOG,
+    )
     latency.add_argument(
         "--method",
         choices=("linear", "reciprocal"),
-        help="Latency formula; defaults to configured mode or linear.",
+        help=(
+            "linear = full-window TTFS; reciprocal = ceil(scale/value)-1. "
+            "Omitted: retain a configured latency mode, or use linear without a config."
+        ),
     )
-    latency.add_argument("--config", type=Path, help="Read input, encoder and clock from TOML.")
+    latency.add_argument(
+        "--config",
+        type=Path,
+        metavar="FILE",
+        help=(
+            "UTF-8 TOML with [input], [encoder], and [simulation]. Explicit flags override "
+            "TOML; omitted fields retain settings within the same latency mode."
+        ),
+    )
     _add_encoder_arguments(latency, selection=False)
     _add_json_argument(latency)
     latency.set_defaults(handler=_encode)
 
-    simulation = commands.add_parser("simulate", help="Run a TOML-configured simulation.")
-    simulation.add_argument("--config", type=Path, required=True, metavar="FILE")
-    dataset = simulation.add_mutually_exclusive_group()
+    simulation = commands.add_parser(
+        "simulate",
+        help="Run a TOML-configured simulation.",
+        usage="%(prog)s --config FILE [OPTIONS]",
+        description=(
+            "Run one configured input or a dataset of independent records. Explicit "
+            "encoder/input/clock flags override TOML; omitted flags preserve configured "
+            "values. Switching encoders discards old encoder settings. Network weights "
+            "and output settings come from TOML, and weights must match encoded width."
+        ),
+        formatter_class=_HelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  spikelab-snn simulate --config examples/handwritten-delta.toml\n"
+            "  spikelab-snn simulate --config examples/handwritten-rate.toml --no-clip\n"
+            "  spikelab-snn simulate --config examples/sequential.toml \\\n"
+            "    --inputs-json '[[2,3],[3,2]]' --json\n\n"
+            "Dataset records are finite static vectors or tagged objects containing\n"
+            "values, samples, spikes, or events plus channel_count. Match the configured\n"
+            "input kind, dimensions, and clock. The dataset replaces the fallback input;\n"
+            "all records are validated and encoded before any output or artifacts.\n"
+            "Membrane and encoding origins reset per record; only the RNG advances."
+        ),
+    )
+    simulation.add_argument(
+        "--config",
+        type=Path,
+        required=True,
+        metavar="FILE",
+        help=(
+            "Required UTF-8 TOML with [simulation], [input], [encoder], [network], and "
+            "[output]. Relative paths resolve from the current working directory."
+        ),
+    )
+    dataset_group = simulation.add_argument_group(
+        "sequential dataset", "Choose at most one source."
+    )
+    dataset = dataset_group.add_mutually_exclusive_group()
     dataset.add_argument(
-        "--inputs-json", metavar="JSON", help="Array of independent input records."
+        "--inputs-json",
+        metavar="JSON",
+        help=(
+            "Nonempty JSON array of independent records, e.g. '[[2,3],[3,2]]' or "
+            "'[{\"values\":[2,3]}]'. Use tagged objects for samples, events, or spikes."
+        ),
     )
     dataset.add_argument(
         "--inputs-file",
         type=Path,
         metavar="PATH",
-        help="JSON/JSONL dataset, or '-' for standard input JSONL.",
+        help=(
+            "UTF-8 .json array or .jsonl file with one record per nonblank line. "
+            "Use '-' to read JSONL from standard input; suffixes are case-insensitive."
+        ),
     )
-    simulation.add_argument("--csv", action="store_true", help="Also save trace CSV files.")
+    simulation.add_argument(
+        "--csv",
+        action="store_true",
+        help=(
+            "Also save input/output spikes and pre/post-reset membrane CSV files in "
+            "the timestamp-prefixed run directory, even if TOML disables JSON/NPZ."
+        ),
+    )
     _add_encoder_arguments(simulation)
     _add_json_argument(simulation)
     simulation.set_defaults(handler=_simulate_config)
 
-    inspect = commands.add_parser("inspect", help="Inspect a saved simulation result.")
-    inspect.add_argument("--result", type=Path, required=True, metavar="DIRECTORY")
+    inspect = commands.add_parser(
+        "inspect",
+        help="Inspect a saved simulation result.",
+        description="Load saved traces and display timelines, channel identities, and metadata.",
+        formatter_class=_HelpFormatter,
+        epilog=(
+            "Example:\n"
+            "  spikelab-snn inspect --result artifacts/RUN --json\n\n"
+            "For a sequential run, select a sample directory such as\n"
+            "artifacts/RUN/samples/000000, not the dataset root. Inspection requires\n"
+            "both summary.json and traces.npz; CSV-only exports cannot be loaded."
+        ),
+    )
+    inspect.add_argument(
+        "--result",
+        type=Path,
+        required=True,
+        metavar="DIRECTORY",
+        help="Required saved-result directory containing matching summary.json and traces.npz.",
+    )
     _add_json_argument(inspect)
     inspect.set_defaults(handler=_inspect_result)
     return parser
@@ -126,23 +341,40 @@ _ENCODER_ALIASES = {
     "temporal": "reciprocal_latency",
     "rank-order": "rank_order",
 }
-_ENCODER_SCALARS = {
-    "seed": int,
-    "min_expected_value": float,
-    "max_expected_value": float,
-    "scale": float,
-    "delta_threshold": float,
-    "max_rate_hz": float,
-    "burst_spikes": int,
-    "isi_min_ms": float,
-    "isi_max_ms": float,
-    "period_ms": float,
-}
+_ENCODER_SCALARS = (
+    "seed",
+    "min_expected_value",
+    "max_expected_value",
+    "scale",
+    "delta_threshold",
+    "max_rate_hz",
+    "burst_spikes",
+    "isi_min_ms",
+    "isi_max_ms",
+    "period_ms",
+)
 _ENCODER_POLICIES = {
     "zero_policy": ("none", "last", "period"),
     "out_of_range": ("error", "clip", "no_spike"),
     "non_positive": ("no_spike", "error"),
 }
+
+
+_ENCODING_HELP_EPILOG = (
+    "Configuration rules:\n"
+    "  Supply an input and positive --timesteps, directly or through TOML.\n"
+    "  Only parameters for the selected encoder/output stage are valid; other\n"
+    "  encoder groups above are reference information, not composable stages.\n"
+    "  Required parameters have no implicit teaching-example defaults.\n"
+    "  Standalone rate/poisson require --seed; population stochastic outputs\n"
+    "  require --output-seed (or the corresponding configured seed).\n\n"
+    "Examples:\n"
+    "  spikelab-snn encode rate --values 0.1 0.8 --timesteps 6 --seed 7\n"
+    "  spikelab-snn encode delta --timesteps 2 --delta-threshold 0.5 \\\n"
+    "    --samples-json '[[0],[0.5],[0]]'\n"
+    "  spikelab-snn encode population --values 3 --timesteps 6 \\\n"
+    "    --centers 1 2 3 4 5 --sigma 1 --output-encoder linear_latency"
+)
 
 
 def _add_encoder_arguments(parser: argparse.ArgumentParser, *, selection: bool = True) -> None:
@@ -151,47 +383,290 @@ def _add_encoder_arguments(parser: argparse.ArgumentParser, *, selection: bool =
             "--encode",
             choices=tuple(EncoderType) + tuple(_ENCODER_ALIASES),
             metavar="MODE",
-            help="Select an encoder; omitted fields retain TOML values.",
+            help=(
+                "Choices: %(choices)s. Aliases: linear / linear-latency = linear_latency; "
+                "reciprocal / reciprocal-latency / temporal = reciprocal_latency; "
+                "rank-order = rank_order. Omitted: retain TOML or the demo preset. "
+                "Only options for the effective encoder are valid."
+            ),
         )
-    parser.add_argument("--timesteps", type=int, help="Positive number of output spike rows.")
-    parser.add_argument("--timestep-ms", type=float, help="Explicit positive physical bin width.")
-    payload = parser.add_mutually_exclusive_group()
-    payload.add_argument("--values", type=float, nargs="+", metavar="VALUE")
-    payload.add_argument("--samples-json", metavar="JSON", help="Delta samples shaped (T+1, F).")
+    clock = parser.add_argument_group("run clock")
+    clock.add_argument(
+        "--timesteps",
+        type=int,
+        metavar="T",
+        help="Positive integer output-row count, not milliseconds or delta sample count.",
+    )
+    clock.add_argument(
+        "--timestep-ms",
+        type=float,
+        metavar="MS",
+        help=(
+            "Finite positive bin width in milliseconds; no implicit default. Required for "
+            "events, poisson, burst, phase, and population poisson. Duration = T * MS; "
+            "bins are half-open. Does not rescale LIF beta."
+        ),
+    )
+    inputs = parser.add_argument_group(
+        "input payload",
+        "Choose one payload override, or retain the configured input. "
+        "T = output rows; F = source features; E = encoded channels; K = population centers. "
+        "Quote JSON arguments so the shell passes each as one value.",
+    )
+    payload = inputs.add_mutually_exclusive_group()
     payload.add_argument(
-        "--events-json", metavar="JSON", help="Signed time_ms/channel/polarity records."
+        "--values",
+        type=float,
+        nargs="+",
+        metavar="VALUE",
+        help=(
+            "One or more finite static feature values. Rate/poisson/burst/phase use "
+            "[0,1] unless scaled; linear latency uses its configured inclusive range. "
+            "Rank/population accept finite signed values; reciprocal uses its policies."
+        ),
     )
     payload.add_argument(
-        "--spikes-json", metavar="JSON", help="Already-binned Boolean matrix (T, E)."
+        "--samples-json",
+        metavar="JSON",
+        help=(
+            "Delta only: finite time-major matrix (T+1,F), e.g. '[[0],[0.5],[0]]' for T=2. "
+            "Row k encodes sample[k] -> sample[k+1]; no leading silent output row."
+        ),
     )
-    parser.add_argument("--channel-count", type=int, help="Source channel count for event input.")
-    for name, converter in _ENCODER_SCALARS.items():
-        parser.add_argument(f"--{name.replace('_', '-')}", type=converter)
-    for name, choices in _ENCODER_POLICIES.items():
-        parser.add_argument(f"--{name.replace('_', '-')}", choices=choices)
-    parser.add_argument(
+    payload.add_argument(
+        "--events-json",
+        metavar="JSON",
+        help=(
+            'Direct only: list of {"time_ms":0,"channel":0,"polarity":1} records. '
+            "0 <= time_ms < T*timestep_ms; integer channel in [0,channel_count); "
+            "polarity 1=ON or -1=OFF. Empty/unsorted lists are valid. Requires "
+            "--channel-count and --timestep-ms, directly or from TOML."
+        ),
+    )
+    payload.add_argument(
+        "--spikes-json",
+        metavar="JSON",
+        help=(
+            "Direct only: time-major Boolean matrix (T,E), e.g. '[[true,false],[false,true]]'. "
+            "Use true/false, not 0/1. Columns pass through without polarity expansion."
+        ),
+    )
+    inputs.add_argument(
+        "--channel-count",
+        type=int,
+        metavar="F",
+        help=(
+            "Positive integer source-channel count for direct events, including an empty "
+            "list. Produces E=2*F columns ordered ON then OFF per feature."
+        ),
+    )
+    magnitude = parser.add_argument_group("rate, Poisson, and magnitude scaling")
+    magnitude.add_argument(
+        "--seed",
+        type=int,
+        metavar="N",
+        help=(
+            "Non-negative integer local RNG seed for rate/poisson; population uses "
+            "--output-seed. Required for standalone/configured stochastic encoding. "
+            "Simulate generates and reports a seed when switching to a stochastic mode "
+            "without one; demos retain the selected preset's seed."
+        ),
+    )
+    magnitude.add_argument(
+        "--max-expected-value",
+        type=float,
+        metavar="MAX",
+        help=(
+            "Rate/poisson/burst/phase: finite positive divisor, mapping [0,MAX] to [0,1]; "
+            "omitted and unconfigured means already normalized. Linear latency: finite "
+            "inclusive upper bound (default 1), greater than --min-expected-value with "
+            "finite range width. Not valid for population or reciprocal latency."
+        ),
+    )
+    magnitude.add_argument(
+        "--normalized",
+        action="store_true",
+        help=(
+            "Rate/poisson/burst/phase only: clear a configured normalization maximum "
+            "and use values directly in [0,1]. Conflicts with --max-expected-value."
+        ),
+    )
+    magnitude.add_argument(
         "--clip",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Enable or disable configured Bernoulli clipping.",
+        help=(
+            "Rate only: --clip clamps normalized probabilities to [0,1]; --no-clip "
+            "rejects values outside that range. Omitted: retain TOML; unresolved default "
+            "is false. Not available for population rate."
+        ),
     )
-    parser.add_argument(
-        "--normalized",
-        action="store_true",
-        help="Clear an optional magnitude normalization maximum.",
+    magnitude.add_argument(
+        "--max-rate-hz",
+        type=float,
+        metavar="HZ",
+        help=(
+            "Poisson only: required finite positive arrival rate at normalized magnitude 1. "
+            "Rate = magnitude * HZ; zero is silent. Same-bin arrivals merge into one spike."
+        ),
     )
-    parser.add_argument("--centers", type=float, nargs="+", help="Ordered Gaussian centers.")
-    widths = parser.add_mutually_exclusive_group()
-    widths.add_argument("--sigma", type=float, help="One shared Gaussian width.")
-    widths.add_argument("--sigmas-json", metavar="JSON", help="Exact (F, K) Gaussian width matrix.")
-    parser.add_argument(
+    latency = parser.add_argument_group("latency and zero policies")
+    latency.add_argument(
+        "--min-expected-value",
+        type=float,
+        metavar="MIN",
+        help=(
+            "Linear latency only: finite inclusive lower input bound (default 0), "
+            "strictly below MAX. Normalized minimum follows --zero-policy."
+        ),
+    )
+    latency.add_argument(
+        "--scale",
+        type=float,
+        metavar="SCALE",
+        help="Reciprocal only: required finite positive scale; index = ceil(scale/value)-1.",
+    )
+    latency.add_argument(
+        "--zero-policy",
+        choices=_ENCODER_POLICIES["zero_policy"],
+        help=(
+            "Linear latency: none = raw minimum is silent (default), last = spike at T-1. "
+            "Phase: none = zero magnitude is silent (default), period = first spike at "
+            "one full period, then repeat. 'period' is invalid for linear latency; "
+            "'last' is invalid for phase. Population TTFS uses --output-zero-policy."
+        ),
+    )
+    latency.add_argument(
+        "--out-of-range",
+        choices=_ENCODER_POLICIES["out_of_range"],
+        help=(
+            "Reciprocal latency only, when index >= T: error = reject (default), "
+            "clip = spike at T-1, no_spike = leave the channel silent."
+        ),
+    )
+    latency.add_argument(
+        "--non-positive",
+        choices=_ENCODER_POLICIES["non_positive"],
+        help=(
+            "Reciprocal latency only, for values <= 0: no_spike = silence (default), "
+            "error = reject the input."
+        ),
+    )
+    delta = parser.add_argument_group("delta encoding")
+    delta.add_argument(
+        "--delta-threshold",
+        type=float,
+        metavar="DELTA",
+        help=(
+            "Required finite positive adjacent-change threshold in input units. "
+            "Changes >= DELTA fire ON; <= -DELTA fire OFF. Smaller changes do not accumulate."
+        ),
+    )
+    burst = parser.add_argument_group("burst and phase timing")
+    burst.add_argument(
+        "--burst-spikes",
+        type=int,
+        metavar="N",
+        help=(
+            "Burst only: required positive integer event count per feature, first event at "
+            "zero even for zero magnitude. Collisions/window truncation can reduce visible spikes."
+        ),
+    )
+    burst.add_argument(
+        "--isi-min-ms",
+        type=float,
+        metavar="MS",
+        help=(
+            "Burst only: required finite positive shortest inter-spike interval, used at "
+            "maximum magnitude. Must be <= --isi-max-ms."
+        ),
+    )
+    burst.add_argument(
+        "--isi-max-ms",
+        type=float,
+        metavar="MS",
+        help=(
+            "Burst only: required finite positive longest interval, used at zero magnitude. "
+            "Must be >= --isi-min-ms; spacing interpolates linearly between bounds."
+        ),
+    )
+    burst.add_argument(
+        "--period-ms",
+        type=float,
+        metavar="MS",
+        help=(
+            "Phase only: required finite positive cycle duration. Positive magnitude s "
+            "fires at (1-s)*MS, then every MS; zero follows --zero-policy."
+        ),
+    )
+    population = parser.add_argument_group(
+        "population representation",
+        "Population only. Centers and widths use the same units as input values. "
+        "Encoded columns are feature-major in supplied center order; weights must match F*K.",
+    )
+    population.add_argument(
+        "--centers",
+        type=float,
+        nargs="+",
+        metavar="CENTER",
+        help="Required ordered finite Gaussian centers; at least one. K = list length.",
+    )
+    widths = population.add_mutually_exclusive_group()
+    widths.add_argument(
+        "--sigma",
+        type=float,
+        metavar="WIDTH",
+        help=(
+            "Finite positive shared Gaussian width (default 1 if neither width form resolves). "
+            "Replaces configured sigmas; cannot be passed with --sigmas-json."
+        ),
+    )
+    widths.add_argument(
+        "--sigmas-json",
+        metavar="JSON",
+        help=(
+            "Finite positive width matrix of exact shape (F,K), e.g. '[[0.5,1,1.5]]'. "
+            "No row broadcasting. Replaces configured sigma; conflicts with --sigma."
+        ),
+    )
+    stage = parser.add_argument_group(
+        "population output stage",
+        "Population only. Gaussian responses are already in [0,1]; no second normalization.",
+    )
+    stage.add_argument(
         "--output-encoder",
         choices=("linear_latency", "linear", "rate", "poisson"),
-        help="Population temporal stage, separate from representation settings.",
+        metavar="MODE",
+        help=(
+            "Required output stage: linear_latency (alias linear) = TTFS; rate = Bernoulli; "
+            "poisson = continuous arrivals requiring timestep-ms. Omitted: retain TOML, "
+            "or use linear_latency for the population demo."
+        ),
     )
-    parser.add_argument("--output-seed", type=int)
-    parser.add_argument("--output-zero-policy", choices=("none", "last"))
-    parser.add_argument("--output-max-rate-hz", type=float)
+    stage.add_argument(
+        "--output-seed",
+        type=int,
+        metavar="N",
+        help=(
+            "Non-negative integer RNG seed for population rate/poisson. Required for "
+            "standalone/TOML; simulate generates one on an unseeded stochastic stage switch. "
+            "Omitted in demos: retain the preset seed."
+        ),
+    )
+    stage.add_argument(
+        "--output-zero-policy",
+        choices=("none", "last"),
+        help=(
+            "Population linear TTFS only: none = exact zero response is silent (default); "
+            "last = zero response spikes at T-1. Includes Gaussian underflow to zero."
+        ),
+    )
+    stage.add_argument(
+        "--output-max-rate-hz",
+        type=float,
+        metavar="HZ",
+        help="Population Poisson only: required finite positive max rate; rate = response * HZ.",
+    )
 
 
 def _add_json_argument(parser: argparse.ArgumentParser) -> None:
@@ -199,7 +674,10 @@ def _add_json_argument(parser: argparse.ArgumentParser) -> None:
         "--json",
         action="store_true",
         dest="json_output",
-        help="Emit machine-readable JSON only.",
+        help=(
+            "Write JSON instead of human-readable tables; errors still go to stderr. "
+            "Sequential simulation emits JSONL: one object per sample, then a summary."
+        ),
     )
 
 
@@ -917,6 +1395,8 @@ def _encoding_metadata_rows(report: Mapping[str, object]) -> tuple[tuple[str, ob
                 ("Duration (ms)", metadata.get("duration_ms")),
             )
         )
+        if "row_alignment" in metadata:
+            rows.append(("Input row alignment", metadata["row_alignment"]))
     return tuple(rows)
 
 

@@ -520,7 +520,7 @@ def input_metadata(
                     "feature": None if direct else feature,
                 }
             )
-    return {
+    metadata: dict[str, object] = {
         "input_kind": input_config.kind,
         "raw_feature_count": None if input_config.spikes is not None else input_config.features,
         "encoded_channel_count": width,
@@ -530,6 +530,9 @@ def input_metadata(
         if settings.timestep_ms is None
         else settings.timesteps * settings.timestep_ms,
     }
+    if input_config.samples is not None:
+        metadata["row_alignment"] = "row k: samples[k] -> samples[k+1] (no leading silent row)"
+    return metadata
 
 
 def encoder_to_dict(encoder: EncoderConfig) -> dict[str, object]:

@@ -224,6 +224,8 @@ X[k, e] = any in-window event in that bin and channel
 
 Events at zero are valid; events at `D` are outside the window. Input events may be unsorted or empty with explicit dimensions. Reject non-finite/negative timestamps, unknown channels, non-integer channels/polarities, and externally supplied events outside the window. Polarity `+1` selects ON, `-1` selects OFF. Internally generated late events are omitted rather than made to fit. Same-bin collisions merge into Boolean occupancy; multiplicity is not retained.
 
+The window check precedes bin-index conversion. If float64 division rounds an already in-window timestamp's index up to `T`, use the final bin `T-1`. This roundoff correction applies to external and generated events; it never admits a timestamp at or beyond `D`.
+
 For Poisson, burst, and phase, normalized magnitude is `s = value / max_expected_value` when a positive maximum is supplied, otherwise `s = value`. Require finite `s` in `[0,1]` without clipping or inferred scaling.
 
 ### Adjacent delta
@@ -237,6 +239,8 @@ X[t,2*f+1] = delta[t,f] <= -delta_threshold
 ```
 
 The threshold is finite and positive. `T+1` samples yield exactly `T` transition rows, without a leading silent row. Differences must remain representable and finite. Constant signals are silent; repeated subthreshold changes do not accumulate against a historical event baseline.
+
+Configured delta metadata includes `row_alignment = "row k: samples[k] -> samples[k+1] (no leading silent row)"`. The zero-based output row describes a transition, not the initial sample.
 
 ### Continuous-arrival Poisson
 
@@ -283,6 +287,8 @@ event_ms[n] = n * isi_ms,  n = 0, ..., burst_spikes - 1
 ```
 
 The count is a positive integer; both ISI bounds are finite and positive with `isi_min_ms <= isi_max_ms`. Magnitude zero still generates the slowest burst; magnitude one uses the shortest interval. Bin in-window physical times, without rounding the interval before repetition. A one-event burst fires at zero. Counts after Boolean binning can be smaller because of collisions or finite-window truncation.
+
+Evaluate the ISI expression in the written order; algebraic rearrangements can change floor-bin occupancy at floating-point boundaries. At `s=1`, use `isi_min_ms` directly so cancellation against a much larger maximum cannot erase the specified endpoint.
 
 ### Repeating phase
 

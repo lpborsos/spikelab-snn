@@ -31,9 +31,26 @@ def _run_cli(arguments: Sequence[str], *, cwd: Path) -> subprocess.CompletedProc
 @pytest.mark.parametrize(
     "arguments",
     [
+        ["--help"],
+        ["demo", "--help"],
         ["demo", "handwritten", "--help"],
-        ["encode", "rate", "--help"],
-        ["encode", "latency", "--help"],
+        ["encode", "--help"],
+        *[
+            ["encode", mode, "--help"]
+            for mode in (
+                "rate",
+                "linear_latency",
+                "reciprocal_latency",
+                "latency",
+                "direct",
+                "delta",
+                "poisson",
+                "population",
+                "rank_order",
+                "burst",
+                "phase",
+            )
+        ],
         ["simulate", "--help"],
         ["inspect", "--help"],
     ],
@@ -44,6 +61,45 @@ def test_each_required_command_supports_help(tmp_path: Path, arguments: list[str
     assert completed.returncode == 0
     assert "usage: spikelab-snn" in completed.stdout
     assert completed.stderr == ""
+
+
+@pytest.mark.parametrize("command", [["simulate"], ["demo", "handwritten"]])
+def test_selection_help_exposes_every_encoder_name_and_alias(
+    command: list[str], tmp_path: Path
+) -> None:
+    completed = _run_cli([*command, "--help"], cwd=tmp_path)
+    assert completed.returncode == 0 and completed.stderr == ""
+    for choice in (
+        "rate",
+        "linear_latency",
+        "reciprocal_latency",
+        "direct",
+        "delta",
+        "poisson",
+        "population",
+        "rank_order",
+        "burst",
+        "phase",
+        "linear",
+        "linear-latency",
+        "reciprocal",
+        "reciprocal-latency",
+        "temporal",
+        "rank-order",
+    ):
+        assert choice in completed.stdout, f"{choice} is missing from {command} help"
+
+
+def test_help_keeps_long_flags_intact_and_explains_structured_inputs(tmp_path: Path) -> None:
+    completed = _run_cli(["simulate", "--help"], cwd=tmp_path)
+    assert completed.returncode == 0 and completed.stderr == ""
+    help_text = " ".join(completed.stdout.split())
+    for schema in ("(T+1,F)", "(T,E)", "(F,K)", "time_ms", "channel", "polarity"):
+        assert schema in help_text, f"{schema} is missing from input help"
+    assert "1=ON" in help_text and "-1=OFF" in help_text
+    # Flags in prose must remain copyable rather than breaking at internal hyphens.
+    assert "--channel- count" not in help_text
+    assert "--min- expected-value" not in help_text
 
 
 def test_handwritten_demo_reports_complete_golden_result_as_json(tmp_path: Path) -> None:

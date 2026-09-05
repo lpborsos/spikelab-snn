@@ -155,6 +155,12 @@ def test_each_handwritten_file_demo_and_saved_trace_match_the_worked_example(
     assert inspected["seed"] == report["seed"]
     assert report["input_metadata"]["encoded_channel_count"] == expected.shape[1]
     assert report["configuration"]["input"] == config.input.as_dict()
+    if name == "delta":
+        assert report["input_metadata"]["row_alignment"] == (
+            "row k: samples[k] -> samples[k+1] (no leading silent row)"
+        )
+    else:
+        assert "row_alignment" not in report["input_metadata"]
     demo_args = ["demo", "handwritten", "--encode", config.encoder.type.value]
     if name.startswith("direct"):
         demo_args += ["--direct-input", name.removeprefix("direct-")]
@@ -242,6 +248,10 @@ def test_sequential_records_reset_state_and_schedules_but_advance_local_rng(
         assert report["sample_index"] == index and report["raw_input"] == payload
         assert restored.metadata["configuration"]["input"] == payload
         assert restored.metadata["configuration"]["input_metadata"] == report["input_metadata"]
+        if name == "delta":
+            assert report["input_metadata"]["row_alignment"] == (
+                "row k: samples[k] -> samples[k+1] (no leading silent row)"
+            )
         expected_count = int(np.count_nonzero(_expected_current(name, expected) >= 0.5))
         assert report["spike_counts"] == [expected_count]
         count += expected_count
@@ -540,6 +550,7 @@ def test_expanded_human_tables_identify_channels_separately_from_output_neurons(
     assert ["0", "feature[0].ON", "N/A", "[0,1,0,0,1]", "2", "1"] in rows
     assert ["0", "feature[0].OFF", "N/A", "[0,0,1,0,0]", "1", "2"] in rows
     assert ["0", "neuron[0]", "[0,1,0,0,1]", "2", "1"] in rows
+    assert "samples[k] -> samples[k+1]" in completed.stdout
 
 
 def test_event_dataset_restores_initial_membrane_and_does_not_bridge_records(

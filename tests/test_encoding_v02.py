@@ -59,6 +59,17 @@ def test_direct_events_reject_excluded_end_and_unknown_channel(event: SpikeEvent
         DirectEncoder(timestep_ms=1).encode_events([event], 4, channel_count=2)
 
 
+def test_direct_fractional_final_bin_accepts_in_window_time_but_rejects_endpoint() -> None:
+    encoder = DirectEncoder(timestep_ms=1.3)
+    events = [SpikeEvent(0, 0, 1), SpikeEvent(1.3, 0, -1), SpikeEvent(3.9, 0, 1)]
+    spikes = encoder.encode_events(events, 3, channel_count=1)
+    np.testing.assert_array_equal(spikes, [[1, 0], [0, 1], [1, 0]])
+    assert spikes.dtype == np.bool_
+    for timestamp in (3 * 1.3, np.nextafter(3 * 1.3, np.inf)):
+        with pytest.raises(EncodingError, match="time_ms"):
+            encoder.encode_events([SpikeEvent(timestamp, 0, 1)], 3, channel_count=1)
+
+
 @pytest.mark.parametrize(
     "fields",
     [
@@ -136,6 +147,11 @@ def test_poisson_consumes_continuous_arrivals_before_boolean_collision_merging()
     np.testing.assert_array_equal(spikes, [[False], [True]])
     assert spikes.dtype == np.bool_
     assert rng.exponential() == 7
+
+
+def test_poisson_retains_arrival_that_rounds_to_the_window_end_index() -> None:
+    encoder = PoissonEncoder(max_rate_hz=1000, timestep_ms=1.3, rng=ExponentialDraws([3.9, 1]))
+    np.testing.assert_array_equal(encoder.encode([1], 3), [[False], [False], [True]])
 
 
 def test_poisson_zero_rate_and_short_window_do_not_force_an_event() -> None:
@@ -318,6 +334,31 @@ def test_burst_bins_fractional_times_without_cumulative_rounding() -> None:
     np.testing.assert_array_equal(short.encode([0, 1], 3), [[1, 1], [0, 0], [0, 0]])
     merged = BurstEncoder(burst_spikes=4, isi_min_ms=0.4, isi_max_ms=0.4, timestep_ms=1)
     np.testing.assert_array_equal(merged.encode([0], 4).ravel(), [1, 1, 0, 0])
+
+
+def test_burst_interpolation_keeps_events_on_the_specified_bin_boundary() -> None:
+    values = np.array([0.3], dtype=np.float64)
+    encoder = BurstEncoder(burst_spikes=2, isi_min_ms=1, isi_max_ms=3, timestep_ms=2.4)
+    spikes = encoder.encode(values, 3)
+    np.testing.assert_array_equal(spikes, [[True], [True], [False]])
+    np.testing.assert_array_equal(values, [0.3])
+    assert spikes.dtype == np.bool_
+
+
+def test_burst_maximum_magnitude_keeps_minimum_isi_despite_cancellation() -> None:
+    encoder = BurstEncoder(burst_spikes=2, isi_min_ms=1, isi_max_ms=1e20, timestep_ms=1)
+    np.testing.assert_array_equal(encoder.encode([1], 3), [[True], [True], [False]])
+
+
+@pytest.mark.parametrize("interval", [3.9, 3 * 1.3], ids=["in_window", "excluded_endpoint"])
+def test_periodic_encoders_preserve_fractional_final_bin_and_exclude_endpoint(
+    interval: float,
+) -> None:
+    burst = BurstEncoder(burst_spikes=2, isi_min_ms=interval, isi_max_ms=interval, timestep_ms=1.3)
+    phase = PhaseEncoder(period_ms=interval, timestep_ms=1.3)
+    expected = [[True], [False], [interval == 3.9]]
+    for encoder in (burst, phase):
+        np.testing.assert_array_equal(encoder.encode([1], 3), expected)
 
 
 def test_phase_handwritten_repeats_offset_and_preserves_caller_values() -> None:

@@ -77,6 +77,8 @@ same_spikes = DirectEncoder().encode(event_spikes, timesteps=5)
 
 Events use nonnegative finite milliseconds, zero-based channels, and integer polarity `1` for ON or `-1` for OFF. They may be unsorted or empty when width is explicit. Channels are feature-major ON/OFF pairs. Events outside `[0, T*dt)` are errors; same-bin arrivals merge. Boolean passthrough requires strict Boolean dtype and exact `T` rows and neither expands nor infers source polarity.
 
+Window validation occurs before bin conversion. An in-window timestamp whose float64 quotient rounds up to `T` belongs to the final bin; an actual timestamp at or beyond `T*dt` is still rejected.
+
 ### Adjacent delta
 
 ```python
@@ -305,6 +307,8 @@ print(input_metadata(selection, payload, settings), encoder_to_dict(selection), 
 ```
 
 `SimulationConfig.validate_input(record)` checks an independent record against its encoder, clock, and network width. `config.input_metadata(record)` describes the fixed channel map and units; omitting the record selects its configured input. Effective configuration includes this metadata, but `parse_config` recomputes it when loading a serialized dictionary. `encoder_seed` includes a population stage's seed. Reuse `build_encoder` with `encode_input` for an advancing stream rather than rebuilding it per record. `run_config` creates one encoder and runs the real network without writing artifacts.
+
+For delta input, metadata also includes `row_alignment = "row k: samples[k] -> samples[k+1] (no leading silent row)"`. This description appears in standalone and simulation reports, saved single/sequential configurations, and human inspection. Other input kinds omit this field.
 
 ## Serialization
 

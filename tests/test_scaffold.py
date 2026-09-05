@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import runpy
-import subprocess
 import sys
 
 import pytest
@@ -18,18 +17,6 @@ def test_package_exposes_version() -> None:
 
 def test_cli_main_accepts_no_arguments() -> None:
     assert main([]) == 0
-
-
-def test_module_help_succeeds() -> None:
-    result = subprocess.run(
-        [sys.executable, "-m", "spikelab_snn", "--help"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    assert result.returncode == 0
-    assert "Inspect and run SpikeLab SNN simulations." in result.stdout
 
 
 def test_module_entry_point_exits_successfully(monkeypatch: pytest.MonkeyPatch) -> None:
