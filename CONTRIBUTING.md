@@ -2,13 +2,15 @@
 
 SpikeLab SNN favors small, reviewable changes that preserve its explicit mathematical contract. Start with an existing implementation-plan task or an accepted issue. Do not introduce a new numerical convention as an incidental code change.
 
+The guiding pillar is **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**. A contribution should expose a mathematical idea, not hide it behind infrastructure. Choose the smallest complete example that demonstrates it, including all required gradient paths, and report intermediate calculations rather than only a final prediction or loss.
+
 ## Authoritative documents
 
 Resolve conflicting instructions in this order:
 
 1. Current task requirements.
 1. [`docs/math-spec.md`](docs/math-spec.md) for numerical behavior.
-1. The applicable release PRD for scope and acceptance: [`PRD-0.2.0.md`](docs/project-management/PRD-0.2.0.md) for encoding expansion, or the original [`PRD.md`](docs/project-management/PRD.md) for historical core work.
+1. The applicable release PRD for scope and acceptance: [0.2.0 encoding](docs/project-management/PRD-0.2.0.md), [0.3.0 supervised learning](docs/project-management/PRD-0.3.0.md), [0.4.0 local learning and neuron extensions](docs/project-management/PRD-0.4.0.md), or the [original PRD](docs/project-management/PRD.md) for historical core work.
 1. [`docs/architecture.md`](docs/architecture.md) for organization and dependency direction.
 1. [`AGENTS.md`](AGENTS.md) for repository workflow.
 1. Existing implementation where it does not conflict with the sources above.
@@ -43,6 +45,8 @@ A task is ready when:
 
 Read the task's PRD section, relevant mathematical and architectural sections, and the affected code and tests. For work spanning more than one file, create or update `docs/plans/<task-id>.md` with scope, verification, and explicit non-goals.
 
+The future PRDs authorize scope planning, not immediate implementation or their proposed mathematical choices. Complete each release's mathematical decision task before numerical work. `0.4.0` is the intended project endpoint; do not add deferred `0.5.0` infrastructure or downstream nanoSpikeGPT/cyberspike applications to satisfy a teaching requirement.
+
 ## Implementation rules
 
 - Make the smallest complete change that satisfies the task.
@@ -62,6 +66,8 @@ Read the task's PRD section, relevant mathematical and architectural sections, a
 Add or update focused tests for observable behavior, boundary conditions, numerical invariants, state transitions, deterministic randomness, shape and dtype contracts, and caller-owned input safety as applicable. Do not weaken an assertion to make an incorrect implementation pass.
 
 Run focused tests first. Public behavior changes require matching updates to the README or relevant document under `docs/`. Equation changes require the math specification, tests, and an approved ADR to change together.
+
+For learning work, show the loss, local derivatives or plasticity terms, accumulated gradient or update, original weights, and proposed/applied weights. Distinguish exact derivatives of smooth calculations from substituted spike derivatives; finite differences of the hard-spiking forward pass are not an oracle for a surrogate backward rule. Inference must reuse the defined forward calculation with frozen parameters, not a separate approximation.
 
 Run the complete gate before requesting review:
 

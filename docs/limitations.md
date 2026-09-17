@@ -2,6 +2,10 @@
 
 SpikeLab SNN `v0.2.0` is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
 
+The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. The [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-management/PRD-0.4.0.md) PRDs plan small learning examples; the capability exclusions below describe current `0.2.0`, not a permanent prohibition on that approved future scope.
+
+Even after the intended `0.4.0` endpoint, toy learning results will not establish generalization to real data, biological fidelity, or readiness for language modeling or network intrusion detection. Future nanoSpikeGPT and cyberspike would need their own architectures, datasets, validation, scale, and security work. The deferred `0.5.0` ideas are not necessary for this simulator's completion.
+
 ## Model scope
 
 - **Simplified discrete neuron model.** The only neuron model is a discrete leaky integrate-and-fire (LIF) update. It omits conductance dynamics, refractory periods, adaptive thresholds, stochastic membrane behavior, and other biological mechanisms.

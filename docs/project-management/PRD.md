@@ -1,7 +1,7 @@
 # SpikeLab SNN — Product Requirements Document
 
-**Document status:** Implementation-ready\
-**Version:** 1.0\
+**Document status:** Historical core requirements; future scope defined in release-specific PRDs\
+**Version:** 1.1\
 **Target release:** `v0.1.0`\
 **Project type:** Open-source educational software library and portfolio project\
 **Working product name:** SpikeLab SNN\
@@ -20,7 +20,11 @@ ______________________________________________________________________
 
 SpikeLab SNN is a small, from-scratch spiking neural network simulator intended to demonstrate practical understanding of core artificial-neural-network and spiking-neural-network concepts without relying on a high-level SNN framework for its implementation.
 
-The project will provide:
+The project-wide guiding pillar is **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**. The fixed-weight MVP below is the first stage, not a permanent exclusion of learning. Each later stage must retain explicit equations, short worked examples, observable intermediate values, and independently verified results.
+
+The [0.3.0 PRD](PRD-0.3.0.md) and [0.4.0 PRD](PRD-0.4.0.md) define future learning scope. They do not change this document's `0.1.0` acceptance history or claim those capabilities are implemented.
+
+The original `0.1.0` scope provides:
 
 - deterministic and stochastic spike encoders;
 - a vectorized leaky integrate-and-fire neuron layer;
@@ -1902,30 +1906,37 @@ ______________________________________________________________________
 
 ## 27. Future Roadmap
 
-Potential post-MVP releases, in approximate order:
+After inserting [encoding expansion](PRD-0.2.0.md) as `v0.2.0`, the maintainer approved the following future scope. The release-specific PRDs own epics, stories, tasks, dependencies, and acceptance criteria. Scope is approved for planning; numerical proposals need their mathematical decision gates before implementation. Release dates remain unspecified.
 
-### `v0.2` — Training fundamentals
+### `v0.3.0` — Training fundamentals
 
-- custom surrogate-gradient spike function;
-- tiny trainable dense SNN;
-- gradient checks;
-- comparison with an ANN baseline.
+- A custom surrogate-gradient backward rule with an explicit hard-spike forward calculation.
+- The smallest multilayer dense SNN and short sequence that demonstrate gradients between layers and through time.
+- Frozen proposed updates, plain gradient-descent updates, and inference with learned weights.
+- Independent backward-rule checks and a tiny mathematical ANN baseline, not benchmark competition.
 
-### `v0.3` — Additional learning and neuron behavior
+See [PRD-0.3.0](PRD-0.3.0.md). Keep thresholds and leak fixed in the basic training examples; do not add a general-purpose training framework.
 
-- STDP demonstration;
-- adaptive thresholds;
-- refractory period;
-- recurrent connections.
+### `v0.4.0` — Additional learning and neuron behavior
 
-### `v0.4` — Data and hardware-oriented work
+- Hebbian learning, pair-based STDP, and reward-modulated STDP.
+- Adaptive thresholds and refractory periods as separately explained state rules.
+- One-step delayed recurrent connections, including forward behavior and gradients for feedback weights.
+
+See [PRD-0.4.0](PRD-0.4.0.md). Retain all six demonstrations, but do not require every learning rule to combine with every neuron feature.
+
+### `v0.5.0` — Deferred ideas, not a required release
+
+The former data and hardware-oriented scope remains an optional idea list. No implementation or release is currently required:
 
 - event-camera dataset adapter;
 - batched PyTorch backend;
 - ANN-to-SNN conversion experiment;
 - neuromorphic intermediate representation export.
 
-Future work must remain separate from `v0.1.0` acceptance.
+`v0.4.0` is the intended project completion point: a from-scratch simulator that explains inference and learning through small, explicit, verifiable mathematical examples. Reusable equations, parameter/state contracts, and learned-weight inference can inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (training on real pcap data to detect malicious network activity). This project does not implement those applications or establish their production suitability.
+
+Future work remains separate from `v0.1.0` and `v0.2.0` acceptance. Deferred adapters, backends, conversion, and export must not become hidden prerequisites for completing `v0.4.0`.
 
 ______________________________________________________________________
 

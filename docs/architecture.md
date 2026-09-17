@@ -11,6 +11,14 @@
 - Separate pure numerical behavior from file, CLI, and plotting concerns.
 - Avoid plugin systems, framework abstractions, batching, and training infrastructure in the MVP.
 
+The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture describes implemented `0.2.0` behavior; [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-management/PRD-0.4.0.md) are future requirements, not existing components.
+
+Future learning code must keep forward state evolution, backward calculations or local plasticity, and parameter updates separately inspectable. Training and inference share forward equations. A frozen walkthrough calculates a proposed update without changing caller-owned weights; applying an update returns new parameter values. Keep numerical work independent of CLI, persistence, and display. NumPy operations and explicit derivatives remain the core, not framework autograd or a general-purpose training engine.
+
+Use the smallest multilayer network and temporal unrolling that demonstrate both gradient paths in `0.3.0`. Add one-step delayed feedback in `0.4.0` without a general graph scheduler. Teach adaptive thresholds and refractory periods separately from basic gradient examples; do not require every learning rule to combine with every neuron extension. New module boundaries and equations require the release's design gate before implementation.
+
+The intended endpoint is `0.4.0`. Reuse by future projects means understandable equations, explicit state/parameter contracts, and reproducible inference with learned weights, not adapters or speculative abstractions for nanoSpikeGPT, cyberspike, or deferred `0.5.0` work.
+
 ## System context
 
 ```text

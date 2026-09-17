@@ -8,6 +8,9 @@ Use this checklist before requesting review. Mark an item not applicable only wh
 - [ ] Every acceptance criterion is satisfied with observable evidence.
 - [ ] Dependencies are complete and no unresolved mathematical decision remains.
 - [ ] The implementation is the smallest complete change for the task.
+- [ ] The feature demonstrates a named mathematical principle with the smallest complete worked example; required inter-layer or temporal dependencies are not simplified away.
+- [ ] Current capabilities, future requirements, and proposed mathematical choices are clearly distinguished.
+- [ ] Deferred `0.5.0` ideas and downstream applications are not treated as prerequisites for the `0.4.0` project endpoint.
 - [ ] The diff contains no unrelated refactor or scope expansion.
 - [ ] No training, batching, recurrence, GPU support, plugin system, generated artifact, or large binary was added without explicit approval.
 
@@ -32,6 +35,10 @@ Use this checklist before requesting review. Mark an item not applicable only wh
 - [ ] Public behavior is reflected in the README or relevant document under `docs/`.
 - [ ] Tests and documentation changed alongside behavior where applicable.
 - [ ] Screenshots are included only when visualization output changed.
+- [ ] New numerical rules have hand-checkable intermediate calculations and boundary evidence, not only aggregate accuracy or final output.
+- [ ] For learning changes, evidence distinguishes proposed from applied updates, checks caller-owned weight safety, and demonstrates inference using resulting weights.
+- [ ] For surrogate learning, checks verify the defined backward rule without misrepresenting hard-threshold finite differences as its reference derivative.
+- [ ] Optional neuron features are tested in their required demonstrations; unsupported combinations are explicit rather than implied.
 
 ## Full verification
 

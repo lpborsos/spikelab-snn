@@ -1,9 +1,9 @@
 # SpikeLab SNN 0.2.0 Product Requirements Document
 
 **Document status:** Implementation authorized; feature and release evidence tracked in the release task plan\
-**Document revision:** 1.1\
+**Document revision:** 1.3\
 **Target release:** `v0.2.0`\
-**Date:** 2026-09-05\
+**Date:** 2026-09-17\
 **Product:** SpikeLab SNN\
 **Distribution and CLI:** `spikelab-snn`\
 **Import package:** `spikelab_snn`\
@@ -35,6 +35,8 @@ Every supported encoder hyperparameter must be available through the CLI and TOM
 
 The numerical simulator remains a CPU-based, unbatched, feedforward, fixed-weight, discrete LIF simulator. The expansion changes how input spikes are obtained, not the LIF equations or the meaning of its per-step decay factor.
 
+This release follows the project-wide pillar: **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**. Encoding is the input stage of that teaching sequence. Its explicit worked examples and unchanged LIF core support later learning demonstrations; this does not add training to `0.2.0`.
+
 ## 2. Research and Specification Basis
 
 ### 2.1 Authority and baseline
@@ -51,9 +53,9 @@ The existing mathematical specification is currently labeled normative for `v0.1
 
 ### 2.2 Roadmap conflict resolved
 
-Section 27 of the original PRD tentatively assigned `v0.2` to training fundamentals. The maintainer now assigns **`v0.2.0` to this encoding expansion instead**. This document supersedes that tentative roadmap allocation, not the original release's acceptance history.
+The original roadmap tentatively assigned `v0.2` to training fundamentals. The maintainer assigned **`v0.2.0` to this encoding expansion instead**. The [0.3.0 PRD](PRD-0.3.0.md) now plans minimal multilayer and temporal gradient demonstrations, and the [0.4.0 PRD](PRD-0.4.0.md) plans local learning and neuron extensions. `0.4.0` is the intended project endpoint; the former `0.5.0` data/hardware scope is deferred, not a required release.
 
-Training, surrogate gradients, ANN-to-SNN conversion, and learnable parameters are not included in `0.2.0`. No replacement release date or version is assigned to them here. The original PRD remains a separate historical document.
+Training, surrogate gradients, ANN-to-SNN conversion, and learnable parameters remain excluded from `0.2.0`. These roadmap assignments do not set release dates or authorize future implementation. The original PRD's core requirements and release acceptance history remain unchanged.
 
 ### 2.3 Examples versus universal definitions
 
@@ -1455,7 +1457,7 @@ Keep Appendix A's final decisions consistent if an approved change revises the P
 
 Follow repository source precedence: explicit maintainer requirements; normative math specification; the applicable version-specific PRD for scope and acceptance; architecture; repository workflow; compatible implementation conventions.
 
-For this expansion, use this PRD instead of the original document's tentative `v0.2` training roadmap. Report any conflict between current math/architecture text and the intended extension. The first implementation task resolves those conflicts through synchronized documentation and an ADR; it does not silently reinterpret existing equations.
+For this expansion, use this PRD rather than future training requirements. Report any conflict between current math/architecture text and the intended extension. The first implementation task resolves those conflicts through synchronized documentation and an ADR; it does not silently reinterpret existing equations.
 
 ### 21.2 Definition of ready
 
@@ -1556,33 +1558,39 @@ No popularity, speed ranking, energy saving, or biological realism metric is ass
 
 ## 26. Risks and Mitigations
 
-| Risk                                                      | Impact                                                 | Mitigation                                                                         |
-| --------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Old roadmap labels `v0.2` as training                     | Implementer starts the wrong release                   | Explicit supersession in Section 2.2; training remains excluded.                   |
-| Raw and encoded widths are conflated                      | Wrong weight application or shape rejection            | Separate `F` and `E`, fixed channel maps, non-symmetric integration evidence.      |
-| Delta receives a leading silent row                       | Example and simulation alignment drift                 | Exact `N - 1` contract and literal five-row oracle.                                |
-| Physical clock becomes mandatory everywhere               | Existing configurations break or gain misleading units | No implicit default; require timing only for physical paths.                       |
-| Clock changes reinterpret decay                           | Silent numerical/physical model change                 | Preserve per-step `beta`; explicitly defer time constants.                         |
-| Poisson becomes a per-bin approximation                   | Wrong selected algorithm or high-rate behavior         | Specify exponential arrivals; verify occupancy as a property, not a replacement.   |
-| Event collisions lose multiplicity                        | Users overinterpret Boolean traces                     | Document bin occupancy and temporal resolution in metadata/limitations.            |
-| Sigma data is embedded in inputs or ambiguously broadcast | Wrong Gaussian population                              | Separate exclusive arguments and exact `(F, K)` shape.                             |
-| Phase zero wraps to maximum                               | Unintended onset or code ambiguity                     | Explicit `none`/`period` policies and first-cycle tests.                           |
-| CLI defaults overwrite TOML unintentionally               | Unreproducible effective behavior                      | Unset sentinels, late defaults, reversible flags, serialized effective settings.   |
-| Sequential processing carries hidden state                | Samples depend on previous examples                    | Reset all per-example dynamics; retain only the intended RNG stream.               |
-| Stochastic examples are cosmetically forced               | Misleading evidence                                    | Real seeded generators; silence allowed; no retries or fabricated draws.           |
-| Prevalidation and population expansion increase memory    | Large datasets consume more resources                  | Document existing offline dense behavior; do not promise streaming bounded memory. |
-| Broad interface work becomes unrelated cleanup            | Release scope grows                                    | Task ownership, explicit non-goals, and requirement-to-task traceability.          |
+| Risk                                                         | Impact                                                 | Mitigation                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Historical training allocation is mistaken for `0.2.0` scope | Implementer starts the wrong release                   | Explicit supersession in Section 2.2; training remains excluded.                   |
+| Raw and encoded widths are conflated                         | Wrong weight application or shape rejection            | Separate `F` and `E`, fixed channel maps, non-symmetric integration evidence.      |
+| Delta receives a leading silent row                          | Example and simulation alignment drift                 | Exact `N - 1` contract and literal five-row oracle.                                |
+| Physical clock becomes mandatory everywhere                  | Existing configurations break or gain misleading units | No implicit default; require timing only for physical paths.                       |
+| Clock changes reinterpret decay                              | Silent numerical/physical model change                 | Preserve per-step `beta`; explicitly defer time constants.                         |
+| Poisson becomes a per-bin approximation                      | Wrong selected algorithm or high-rate behavior         | Specify exponential arrivals; verify occupancy as a property, not a replacement.   |
+| Event collisions lose multiplicity                           | Users overinterpret Boolean traces                     | Document bin occupancy and temporal resolution in metadata/limitations.            |
+| Sigma data is embedded in inputs or ambiguously broadcast    | Wrong Gaussian population                              | Separate exclusive arguments and exact `(F, K)` shape.                             |
+| Phase zero wraps to maximum                                  | Unintended onset or code ambiguity                     | Explicit `none`/`period` policies and first-cycle tests.                           |
+| CLI defaults overwrite TOML unintentionally                  | Unreproducible effective behavior                      | Unset sentinels, late defaults, reversible flags, serialized effective settings.   |
+| Sequential processing carries hidden state                   | Samples depend on previous examples                    | Reset all per-example dynamics; retain only the intended RNG stream.               |
+| Stochastic examples are cosmetically forced                  | Misleading evidence                                    | Real seeded generators; silence allowed; no retries or fabricated draws.           |
+| Prevalidation and population expansion increase memory       | Large datasets consume more resources                  | Document existing offline dense behavior; do not promise streaming bounded memory. |
+| Broad interface work becomes unrelated cleanup               | Release scope grows                                    | Task ownership, explicit non-goals, and requirement-to-task traceability.          |
 
 ## 27. Future Roadmap
 
-Potential later work, without a committed version or schedule, includes:
+The approved release sequence after this encoding expansion is:
+
+- [0.3.0: training fundamentals](PRD-0.3.0.md), using minimal multilayer examples with gradients through layers and time.
+- [0.4.0: local learning and neuron behavior](PRD-0.4.0.md), including Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections with feedback-weight gradients.
+
+`0.4.0` is the intended project endpoint. The former `0.5.0` data/hardware ideas are deferred and are not completion requirements. These plans do not add capabilities or acceptance criteria to `0.2.0`; release dates remain unspecified.
+
+Other potential later work, without a committed version or schedule, includes:
 
 - Physically parameterized membrane time constants and explicit leak modes.
 - Additional population output combinations, only with a justified use case and defined semantics.
 - Automatic center generation or different tuning kernels.
 - Continuous chunk processing with explicit state and replay contracts.
 - Real sensor adapters, event-camera models, or event-time-preserving simulation.
-- Training fundamentals previously listed under the original tentative `v0.2` roadmap.
 
 These are not acceptance criteria for `0.2.0`. Internal organization should remain clear enough to extend later, but must not prebuild speculative public switches, registries, or unused abstractions.
 

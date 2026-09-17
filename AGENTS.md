@@ -1,5 +1,13 @@
 # SpikeLab SNN Engineering Guide
 
+## Guiding pillar
+
+The project exists **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**. Prefer the smallest complete network, sequence, and explicit calculation that demonstrates the required principle. Simplicity must not remove required inter-layer or temporal gradient paths.
+
+Every numerical feature needs a hand-checkable example and observable intermediate values. Do not hide the learning rule behind framework autograd, replace an explanation with an accuracy score, or prebuild infrastructure for speculative applications. Proposed and applied updates must be distinguished; applying updates is real training even for one example.
+
+`0.2.0` remains the fixed-weight encoding release. `0.3.0` plans minimal multilayer supervised learning; `0.4.0` plans local plasticity and neuron extensions and is the intended completion point. `0.5.0` is deferred. Future nanoSpikeGPT and cyberspike motivate reusable mathematical understanding, not language-model, pcap, or deployment work in this repository. Future scope approval is not approval of new equations or authorization to implement them.
+
 ## Repository map
 
 - `src/spikelab_snn/`: production package.
@@ -7,6 +15,8 @@
 - `docs/math-spec.md`: normative numerical behavior.
 - `docs/architecture.md`: component boundaries and dependency direction.
 - `docs/project-management/PRD-0.2.0.md`: current encoding release scope, requirements, and task order.
+- `docs/project-management/PRD-0.3.0.md`: future minimal multilayer training scope, mathematical readiness gates, and tasks.
+- `docs/project-management/PRD-0.4.0.md`: future local learning, neuron extensions, recurrence, and project completion criteria.
 - `docs/project-management/PRD.md`: original core requirements and historical implementation plan.
 - `docs/adr/`: accepted and proposed architecture decisions.
 - `docs/plans/`: short task plans for changes spanning more than one file.
@@ -17,7 +27,7 @@
 
 1. Current task requirements.
 1. `docs/math-spec.md` for numerical behavior.
-1. The applicable release PRD for scope and acceptance criteria; use `PRD-0.2.0.md` for encoding expansion rather than the original tentative training roadmap.
+1. The applicable release PRD for scope and acceptance criteria: `PRD-0.2.0.md` for encoding, `PRD-0.3.0.md` for supervised training, and `PRD-0.4.0.md` for local learning and neuron extensions. Future proposals do not override accepted mathematics.
 1. `docs/architecture.md` for organization.
 1. This file for workflow.
 1. Existing implementation where it does not conflict with the above.

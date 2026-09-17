@@ -5,6 +5,16 @@
 
 Code, tests, examples, and documentation must follow this specification. Changing an equation, comparison operator, indexing rule, array orientation, dtype convention, or update order requires maintainer approval and an ADR.
 
+## Teaching contract and future mathematics
+
+The guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. Each new rule must name its variables, shapes, units or step-based interpretation, initial conditions, operation order, and boundary conventions, and include a short worked calculation with intermediate values.
+
+This document remains normative for implemented `0.2.0`. The [0.3.0 training PRD](project-management/PRD-0.3.0.md) and [0.4.0 extension PRD](project-management/PRD-0.4.0.md) contain future requirements and proposed choices. Before implementing them, obtain maintainer approval and an accepted ADR, then extend this specification without changing legacy equations implicitly.
+
+Learning specifications must distinguish hard-spike forward behavior from a substituted backward derivative; define the loss, reset differentiation, inter-layer timing, temporal boundary conditions, and parameter update order. A surrogate gradient is not claimed to be the exact derivative of the discontinuous forward model. Local plasticity specifications must define event pairing, ties, reward timing, and whether updates are accumulated or applied during a run. Recurrence must identify its feedback delay and gradient paths.
+
+For every teaching example, distinguish fixed hyperparameters, mutable simulation state, learnable parameters, proposed updates, and applied updates. Inference uses the same forward equations with weights frozen. A single applied learning update is real training; a frozen calculation of that update is a demonstration without parameter learning.
+
 ## Symbols, indexing, and shapes
 
 Timestep indices are zero-based: `t = 0, ..., T - 1`.

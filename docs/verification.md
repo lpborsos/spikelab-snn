@@ -2,6 +2,21 @@
 
 SpikeLab SNN verifies its own mathematical contract. [`math-spec.md`](math-spec.md) is normative; external libraries and handwritten notes are supporting comparisons, not authorities.
 
+## Evidence for the guiding pillar
+
+The project demonstrates mathematics through the simplest complete simulations of inference and learning. Verification must explain why a result is correct: use independent short calculations of state transitions, derivatives or plasticity terms, and weight updates. Coverage percentages and successful execution cannot replace those calculations.
+
+For future [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-management/PRD-0.4.0.md) work, require:
+
+- A smallest teaching example plus a slightly larger asymmetric oracle where needed to detect orientation or missing gradient paths.
+- Separate evidence for forward inference, frozen proposed updates, applied updates, and inference with the resulting parameters.
+- Explicit gradients through both layers and time, and later through delayed feedback weights. Local plasticity examples instead verify their own update rules; they are not presented as loss gradients.
+- Independent evaluation of the chosen surrogate backward equations. Finite differences may check smooth subexpressions, but not validate a substituted spike derivative against the hard-spiking forward model.
+- Boundary and initial-state cases, caller-owned input/weight safety, deterministic replay, and unchanged legacy traces.
+- Actual runnable examples and the full release gate before claiming implementation complete. A proposed example or future acceptance table is not passed evidence.
+
+Keep adaptive thresholds, refractory periods, and local learning demonstrations separately testable. Do not infer support for every combination from passing isolated examples. The records below concern existing releases only.
+
 ## Golden handwritten example
 
 The reciprocal-latency golden case uses two input values, two output neurons, and six timesteps.

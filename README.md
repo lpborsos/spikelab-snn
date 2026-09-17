@@ -4,7 +4,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/downloads/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable.
+SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable. Its guiding pillar is **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**.
 
 > **Status:** Preparing the `v0.2.0` encoding release candidate. The original LIF and three encoder conventions are preserved. Tagging and publication remain separate release actions.
 
@@ -22,6 +22,16 @@ SpikeLab SNN is a compact, from-scratch spiking neural network simulator designe
 ## Non-goals
 
 The `v0.2.0` release does not include training, recurrent networks, multiple layers, batching, GPU execution, biological-unit membrane modeling, hardware energy measurement, or a generic plugin system. It makes no claim of biological fidelity or general-purpose SNN framework completeness.
+
+## Learning roadmap
+
+Each extension must explain a mathematical principle with the smallest complete worked example: explicit equations, state transitions, intermediate values, and independently checkable results. A weight update may be real training without requiring a training framework, large dataset, or performance benchmark.
+
+- **[0.3.0: training fundamentals](docs/project-management/PRD-0.3.0.md).** The smallest multilayer SNN and short sequence that demonstrate gradient propagation between layers and through time, a defined surrogate derivative, plain gradient descent, and inference with the resulting weights.
+- **[0.4.0: local learning and neuron behavior](docs/project-management/PRD-0.4.0.md).** Separate demonstrations of Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections, including gradients for feedback weights.
+- **0.5.0: deferred.** Data adapters, alternative backends, conversion, and hardware export are optional ideas, not planned completion requirements.
+
+These are future requirements, not current features. `0.4.0` is the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
 
 ## Installation
 
@@ -396,7 +406,7 @@ configuration / encoded spikes
                                       +-> visualizations
 ```
 
-See `docs/architecture.md` for boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) for this release's scope. The original [`PRD.md`](docs/project-management/PRD.md) remains the historical core plan; its tentative training roadmap does not define `0.2.0`.
+See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) for this release's scope. The original [`PRD.md`](docs/project-management/PRD.md) preserves the core plan and links the future release requirements; it does not override their release-specific scope.
 
 ## Documentation
 
