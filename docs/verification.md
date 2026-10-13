@@ -17,6 +17,12 @@ For future [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-manageme
 
 Keep adaptive thresholds, refractory periods, and local learning demonstrations separately testable. Do not infer support for every combination from passing isolated examples. The records below concern existing releases only.
 
+### Complete proposed learning calculations
+
+The [0.3.0 walkthroughs](worked-examples-0.3.0.md), [0.4.0 local/state walkthroughs](worked-examples-0.4.0.md), and [0.4.0 recurrent walkthrough](worked-recurrence-0.4.0.md) provide the actual step-by-step mathematics, not only an inventory of examples to write. Each method identifies inputs, parameters, hyperparameters, and states; explains formula/value choices; substitutes numbers throughout the calculation; and finishes with the resulting weights or state and inference outcome.
+
+Check every displayed sequence and update using full-precision arithmetic, with exact fractions where practical. For temporal and multilayer gradients, an independent forward-sensitivity calculation through the declared surrogate graph can check a hand-derived reverse pass without finite-differencing hard spikes. Numerical agreement checks arithmetic under a convention; it neither approves that convention nor proves any future package implementation.
+
 ## Golden handwritten example
 
 The reciprocal-latency golden case uses two input values, two output neurons, and six timesteps.

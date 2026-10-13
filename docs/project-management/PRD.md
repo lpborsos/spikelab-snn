@@ -1913,7 +1913,7 @@ After inserting [encoding expansion](PRD-0.2.0.md) as `v0.2.0`, the maintainer a
 - A custom surrogate-gradient backward rule with an explicit hard-spike forward calculation.
 - The smallest multilayer dense SNN and short sequence that demonstrate gradients between layers and through time.
 - Frozen proposed updates, plain gradient-descent updates, and inference with learned weights.
-- Independent backward-rule checks and a tiny mathematical ANN baseline, not benchmark competition.
+- Independent backward-rule checks.
 
 See [PRD-0.3.0](PRD-0.3.0.md). Keep thresholds and leak fixed in the basic training examples; do not add a general-purpose training framework.
 

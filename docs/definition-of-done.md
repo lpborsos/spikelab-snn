@@ -35,8 +35,8 @@ Use this checklist before requesting review. Mark an item not applicable only wh
 - [ ] Public behavior is reflected in the README or relevant document under `docs/`.
 - [ ] Tests and documentation changed alongside behavior where applicable.
 - [ ] Screenshots are included only when visualization output changed.
-- [ ] New numerical rules have hand-checkable intermediate calculations and boundary evidence, not only aggregate accuracy or final output.
-- [ ] For learning changes, evidence distinguishes proposed from applied updates, checks caller-owned weight safety, and demonstrates inference using resulting weights.
+- [ ] Every new mathematical method has a complete plain-language example: all variables and chosen values with rationale, reasons for the formulas, each substituted calculation, intermediate results, and the final outcome. Formula lists or promises to derive an example later are insufficient.
+- [ ] For learning changes, the walkthrough includes every forward/backward or plasticity step, proposed/applied updates, and final inference using resulting weights. Repeated learning enumerates every required iteration; verification checks caller-owned weight safety and independently recomputes the arithmetic.
 - [ ] For surrogate learning, checks verify the defined backward rule without misrepresenting hard-threshold finite differences as its reference derivative.
 - [ ] Optional neuron features are tested in their required demonstrations; unsupported combinations are explicit rather than implied.
 

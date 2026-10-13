@@ -15,6 +15,8 @@ Learning specifications must distinguish hard-spike forward behavior from a subs
 
 For every teaching example, distinguish fixed hyperparameters, mutable simulation state, learnable parameters, proposed updates, and applied updates. Inference uses the same forward equations with weights frozen. A single applied learning update is real training; a frozen calculation of that update is a demonstration without parameter learning.
 
+Complete proposed calculations are written in the [multilayer training walkthroughs](worked-examples-0.3.0.md), [local-learning and neuron-state walkthroughs](worked-examples-0.4.0.md), and [recurrent learning walkthrough](worked-recurrence-0.4.0.md). They include reasons for the formulas and chosen values, full substituted arithmetic, and final outcomes. Their arithmetic can be reviewed now, but they do not override the normative `0.2.0` equations below or imply approval of the future conventions.
+
 ## Symbols, indexing, and shapes
 
 Timestep indices are zero-based: `t = 0, ..., T - 1`.

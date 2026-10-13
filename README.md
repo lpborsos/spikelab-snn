@@ -416,6 +416,9 @@ See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for norma
 - [`docs/verification.md`](docs/verification.md): golden-example calculation, equation-to-test mapping, reference-test scope, and reproducibility.
 - [`docs/glossary.md`](docs/glossary.md): project terminology and mathematical symbols.
 - [`docs/limitations.md`](docs/limitations.md): model, capability, numerical, and interpretation limits.
+- [`docs/worked-examples-0.3.0.md`](docs/worked-examples-0.3.0.md): complete proposed multilayer training, temporal gradients, SGD, and frozen-inference calculations.
+- [`docs/worked-examples-0.4.0.md`](docs/worked-examples-0.4.0.md): complete proposed local-learning and neuron-state calculations.
+- [`docs/worked-recurrence-0.4.0.md`](docs/worked-recurrence-0.4.0.md): complete proposed recurrent forward, gradient, weight-update, and inference calculations.
 
 ## Development
 

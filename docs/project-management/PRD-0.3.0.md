@@ -1,7 +1,7 @@
 # SpikeLab SNN 0.3.0 Product Requirements Document
 
 **Document status:** Future scope approved; mathematical design and implementation authorization pending\
-**Document revision:** 1.0\
+**Document revision:** 1.2\
 **Target release:** `v0.3.0`\
 **Date:** 2026-09-17\
 **Owner:** Repository maintainer\
@@ -16,11 +16,13 @@ This prerequisite does not assert that `0.2.0` is already release-complete. Its 
 
 The project pillar is **"to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics"**.
 
-Version `0.3.0` should let a learner follow an input through two trainable dense projections, calculate a surrogate gradient by hand, follow that gradient backward through layers and time, apply plain SGD once, and observe a small bounded learning run. Inference must then use the resulting weights with exactly the same hard-spike forward equations. A transparent ANN calculation supplies the comparison already requested by the original roadmap. It is not a benchmark competition.
+Version `0.3.0` should let a learner follow an input through two trainable dense projections, calculate a surrogate gradient by hand, follow that gradient backward through layers and time, apply plain SGD once, and observe a small bounded learning run. Inference must then use the resulting weights with exactly the same hard-spike forward equations.
 
 The minimum teaching network has one input channel, one hidden LIF neuron, and one output LIF neuron, with two trainable weight matrices. A one-timestep example introduces the chain rule. A three-timestep example introduces full backpropagation through time (BPTT). A slightly larger asymmetric fixture exists only to expose orientation and accumulation mistakes that scalar examples cannot detect.
 
 The release remains NumPy-only at runtime, CPU-based, unbatched, and offline. There is no framework/autograd runtime, GPU backend, dataset acquisition, or general training infrastructure. Earlier inference and encoding behavior remains unchanged.
+
+The complete [worked mathematical examples](../worked-examples-0.3.0.md) are part of this PRD's teaching requirements, not a future writing task. They explain the chosen formulas, parameters, hyperparameters, and initial states; substitute the numbers at every forward/backward step; and carry updates through to final frozen inference. They instantiate the proposed conventions below and still require approval before implementation.
 
 ## 2. Authority, readiness, and completion
 
@@ -39,17 +41,16 @@ No release date is promised. `0.4.0` may build on the completed evidence from th
 | EP03-01 | Establish an approved, inspectable mathematical contract. | US03-01, US03-02 | A reviewer can reproduce one forward/backward step and the temporal recurrence from equations and numbers.                                     |
 | EP03-02 | Train the smallest meaningful multilayer SNN.             | US03-03, US03-04 | Both weight matrices receive verified gradients; one applied update returns new parameters; a bounded run improves its declared toy objective. |
 | EP03-03 | Carry trained parameters into frozen inference.           | US03-05          | In-memory and reloaded weights reproduce the same hard-spike forward traces without training inputs or state.                                  |
-| EP03-04 | Teach, verify, and release without overstating results.   | US03-06, US03-07 | Runnable examples, an explicit ANN baseline, unchanged legacy behavior, and linked release evidence.                                           |
+| EP03-04 | Teach, verify, and release without overstating results.   | US03-07          | Runnable examples, unchanged legacy behavior, and linked release evidence.                                                                     |
 
-| Story   | User need                                                                                                      | Acceptance reference      |
-| ------- | -------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| US03-01 | As a learner, I can distinguish the hard spike used in the forward pass from the surrogate used only backward. | FR03-01, FR03-02, EV03-01 |
-| US03-02 | As a learner, I can see how reset and earlier membrane state affect gradients.                                 | FR03-02, EV03-02          |
-| US03-03 | As a learner, I can compute a loss, gradients, and proposed updates without changing the supplied network.     | FR03-03, FR03-06          |
-| US03-04 | As a learner, I can explicitly apply SGD and reproduce a short learning run.                                   | FR03-03, EV03-03          |
-| US03-05 | As a user, I can save trained weights and perform inference in a fresh process.                                | FR03-04, FR03-05, EV03-04 |
-| US03-06 | As a learner, I can compare the SNN chain rule with an explicit ANN calculation.                               | FR03-07, EV03-05          |
-| US03-07 | As a maintainer, I can identify the approved equations, regression coverage, and known limitations.            | FR03-06, FR03-08, EV03-06 |
+| Story   | User need                                                                                                      | Acceptance reference               |
+| ------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| US03-01 | As a learner, I can distinguish the hard spike used in the forward pass from the surrogate used only backward. | FR03-01, FR03-02, EV03-01          |
+| US03-02 | As a learner, I can see how reset and earlier membrane state affect gradients.                                 | FR03-02, EV03-02                   |
+| US03-03 | As a learner, I can compute a loss, gradients, and proposed updates without changing the supplied network.     | FR03-03, FR03-06                   |
+| US03-04 | As a learner, I can explicitly apply SGD and reproduce a short learning run.                                   | FR03-03, EV03-03                   |
+| US03-05 | As a user, I can save trained weights and perform inference in a fresh process.                                | FR03-04, FR03-05, EV03-04          |
+| US03-07 | As a maintainer, I can identify the approved equations, regression coverage, and known limitations.            | FR03-06, FR03-07, FR03-08, EV03-06 |
 
 ## 4. Scope and exclusions
 
@@ -61,7 +62,7 @@ No release date is promised. `0.4.0` may build on the completed evidence from th
 - Fixed thresholds and leak coefficients in both layers. Membrane is runtime state, not a learned parameter.
 - Direct Boolean input for training examples. Existing encoders can produce that input through their existing APIs, but encoding is outside the differentiated graph.
 - Minimal Python operations, one bounded training CLI flow, one frozen inference CLI flow, a small TOML contract, and lossless trained-parameter persistence.
-- Handwritten one-step and short-sequence examples, bounded repeated learning, an asymmetric gradient oracle, and the ANN mathematical baseline.
+- Handwritten one-step and short-sequence examples, bounded repeated learning, and an asymmetric gradient oracle.
 
 ### Explicit non-goals
 
@@ -159,22 +160,6 @@ The learning rate is finite and strictly positive. Both gradients are computed b
 
 A bounded repeated run performs exactly its declared positive integer number of updates, then computes an additional final forward/loss report. There is no adaptive stopping, undisclosed restart, best-weight substitution, or seed search. Reject non-finite arithmetic with a diagnostic rather than clipping, continuing with corrupted parameters, or changing learning rate silently.
 
-### 5.6 ANN mathematical comparison
-
-Proposed baseline: use the temporal mean of the same Boolean input as a static feature vector `a`, the same two matrix dimensions, one tanh hidden activation, a linear output, and the same target vector:
-
-```text
-a = mean_t X[t]
-h = tanh(W1 @ a)
-o = W2 @ h
-L_ann = sum_j (o[j] - y[j])**2 / (2 * O)
-e = (o - y) / O
-G2_ann = outer(e, h)
-G1_ann = outer((W2.T @ e) * (1 - h**2), a)
-```
-
-The baseline also uses one explicit plain-SGD update. It must show all intermediate values and derivatives in an executable NumPy example without a neural-network framework. The SNN represents time and resets; the ANN collapses time to an average, has continuous outputs rather than spike rates, and has no temporal gradient. Shared dimensions or initialization do not imply equivalent models or comparable accuracy. No ANN training framework or performance ranking is required. These baseline equations and target interpretation also require `SPL03-002` approval.
-
 ## 6. Functional requirements
 
 ### FR03-01: Two-layer forward simulation and frozen inference
@@ -193,7 +178,7 @@ The diagnostic result must identify the target, output rate, scalar loss, surrog
 
 Provide three distinct observable stages: frozen forward, gradient/proposed-update walkthrough, and explicit SGD application. A learner can inspect the first two without changing any parameters. The applied operation returns new parameters; subsequent forward execution uses those values only when the caller selects them.
 
-The repeated learning example reuses a fixed three-timestep Boolean input and target, fixed thresholds/leak/initial state, and a predeclared update count of at most 100. `SPL03-002` must approve exact input, initialization, learning rate, count, expected initial/final loss, output rates, and tolerances from independent arithmetic. It must choose a nontrivial fixture with nonzero contributions to both weight matrices and a demonstrable temporal path. The declared final hard-forward loss must be strictly below the initial loss, and at least one output spike or output rate must change toward the target. The final state is the last iterate, not the best of a run.
+The required repeated-learning example is the fully enumerated two-update, three-timestep calculation in the [worked examples](../worked-examples-0.3.0.md): Boolean input `[1,1,1]`, initial scalar weights `W1=W2=4/5`, thresholds `1`, leaks `1/2`, zero initial membranes, target rate `1`, and learning rate `1/2`. Both weight gradients and temporal contributions are nonzero. The hard-forward loss is `1/2` initially, `2/9` after the first update, and zero after the second; output spikes change from `[0,0,0]` to `[0,0,1]` to `[1,1,1]`. The final state is the last iterate, not the best of a run. `SPL03-002` reviews and approves these calculations and tolerances; it must not defer writing the example or silently substitute a different fixture.
 
 This requirement establishes a reproducible teaching example, not universal convergence. Loss plateaus and occasional increases must be reported honestly. A failed candidate fixture is resolved during mathematical design, not by weakening assertions after implementation.
 
@@ -228,19 +213,20 @@ Required round trip: apply the declared update(s), run frozen inference, save, s
 - Training and gradient calculation on explicit inputs and weights are deterministic and consume no randomness. If an example uses random initialization or existing stochastic encoding, use one explicitly injected local `numpy.random.Generator`, record its seed and generated spikes/weights, and never access or alter global RNG state. The primary hand-derived fixtures use explicit values instead.
 - Same inputs, parameters, settings, and environment reproduce gradients and final weights. Do not promise bitwise identity across all platforms, BLAS versions, or future NumPy versions.
 
-### FR03-07: Teaching examples and ANN baseline
+### FR03-07: Teaching examples
 
 Supply executable examples that call the package's numerical operations, not a second production implementation hidden in scripts. The independent scalar oracle is verification-only and remains separate from the teaching entry points. Examples must have explicit expected numbers and derivations, not merely print nonempty arrays.
 
-| Example                       | Required teaching content                                                                                                                                    | Bound                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| One-step chain rule           | Two projections, hard spikes, approved surrogate, loss, both matrix gradients, proposed updates, original values unchanged.                                  | `E=H=O=1`, `T=1`.                                                    |
-| Full BPTT                     | Every forward timestep, reset dependence, future-state and downstream-layer adjoints, per-step contributions and summed gradients.                           | `E=H=O=1`, `T=3`.                                                    |
-| Applied and repeated learning | One explicit applied update followed by the separately declared fixed-count run; initial/final hard-forward outcomes and honest loss history.                | Same tiny topology and a design-approved run of at most 100 updates. |
-| Frozen trained inference      | Before/after training comparison and exact same-weights equivalence between the training forward and frozen inference paths; save/reload in another process. | Same short input, no training state needed.                          |
-| ANN comparison                | Static input reduction, tanh/linear forward arithmetic, exact chain rule, plain SGD update, and explanation of temporal information lost.                    | Same small matrix dimensions, no dataset benchmark.                  |
+Every method must have a full plain-language walkthrough before implementation: identify every variable and its role, explain why the formula and values were chosen, show each substituted calculation and intermediate result, and state the final outcome. Learning examples must distinguish original/proposed/applied parameters and finish with inference using the learned values. A formula list, unexpanded instruction to repeat an iteration, or initial/final loss table alone is insufficient. The [written walkthroughs](../worked-examples-0.3.0.md) supply this material now; executable examples must later reproduce it.
 
-The one-step and BPTT fixtures need not be the same numeric initialization if different values make the mathematics clearer. The ANN example need not reproduce the SNN spike outputs. No full matrix of every encoder combined with every training mode is required.
+| Example                       | Required teaching content                                                                                                                                    | Bound                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| One-step chain rule           | Two projections, hard spikes, approved surrogate, loss, both matrix gradients, proposed updates, original values unchanged.                                  | `E=H=O=1`, `T=1`.                                                                    |
+| Full BPTT                     | Every forward timestep, reset dependence, future-state and downstream-layer adjoints, per-step contributions and summed gradients.                           | `E=H=O=1`, `T=3`.                                                                    |
+| Applied and repeated learning | One explicit applied update followed by the separately declared fixed-count run; every forward/backward calculation and honest loss history.                 | Same tiny topology; the supplied repeated-learning example uses exactly two updates. |
+| Frozen trained inference      | Before/after training comparison and exact same-weights equivalence between the training forward and frozen inference paths; save/reload in another process. | Same short input, no training state needed.                                          |
+
+The one-step and BPTT fixtures need not be the same numeric initialization if different values make the mathematics clearer. No full matrix of every encoder combined with every training mode is required.
 
 ### FR03-08: Public documentation and limitations
 
@@ -254,7 +240,7 @@ A finite difference of the actual hard-spike forward loss is **not** a valid num
 
 Required backward evidence uses independently derived scalar arithmetic for the specified backward convention, including reset and time paths, and an asymmetric hand/scalar oracle. Check matrix orientation, each timestep contribution, and the summed gradients against those independent values. The oracle must not call the production backward helper or copy its vectorized recurrence as its only basis.
 
-If finite differences are used at all, they may check the smooth ANN baseline or a separately defined smooth surrogate primitive whose mathematical derivative is `g`. Such a check must identify the different function being differentiated and cannot be presented as proof that the hard-spike SNN has that derivative. A fully smoothed forward network is a different model, not a replacement verification target for this release.
+If finite differences are used at all, they may check a separately defined smooth surrogate primitive whose mathematical derivative is `g`. Such a check must identify the different function being differentiated and cannot be presented as proof that the hard-spike SNN has that derivative. A fully smoothed forward network is a different model, not a replacement verification target for this release.
 
 ### 7.2 Required behavioral cases
 
@@ -281,7 +267,7 @@ These are task boundaries, not instructions to create empty files or claims abou
 | Persistence          | `serialization.py`                                            | Explicit trained-model schema and safe round-trip loading; old result schema unchanged.                                                                |
 | Teaching/release     | `examples/`, `tests/`, `docs/`, `README.md`, package metadata | Runnable worked examples, independent evidence, public exports/docs, release record.                                                                   |
 
-Core numerical modules may depend on NumPy, public numerical types, and validation, not on CLI, files, serializers, or plotting. The ANN baseline belongs in a small executable teaching example and verification support, not a general ANN subsystem. Existing optional plotting may show completed results but is not required for release acceptance. Do not add visualization infrastructure merely to display loss history.
+Core numerical modules may depend on NumPy, public numerical types, and validation, not on CLI, files, serializers, or plotting. Existing optional plotting may show completed results but is not required for release acceptance. Do not add visualization infrastructure merely to display loss history.
 
 ## 9. Ordered implementation tasks
 
@@ -289,11 +275,11 @@ Every task below is planned, not started by this PRD. All IDs use the release-sp
 
 ### EP03-01: Mathematical readiness
 
-| ID        | Task and affected modules                                                                                                                                                                                                                              | Dependencies                                                            | Acceptance and required evidence                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SPL03-001 | Record the completed `0.2.0` baseline and a release-specific implementation/evidence plan in `docs/plans/`; identify shared APIs and legacy artifacts that must remain unchanged.                                                                      | Completed `0.2.0` release evidence, not the existence of its PRD alone. | Baseline version/commit, linked regression/release evidence, outstanding blockers, requirement-to-task map, and explicit distinction between readiness and completion. No claim that this document supplies missing baseline proof.                                                                                                                                                                                          |
-| SPL03-002 | Review all Section 5 proposals; derive exact one-step, three-step, repeated-learning, asymmetric, and ANN fixtures; record an accepted ADR and synchronize `math-spec.md`, architecture, and this PRD. Obtain maintainer implementation authorization. | SPL03-001.                                                              | Maintainer approval names same-timestep propagation, surrogate, differentiated soft reset, loss normalization, BPTT terminal/initial conditions, SGD ownership, ANN equations, fixtures, and tolerances. Independent arithmetic demonstrates both matrix gradients, a nonzero temporal path, and bounded final hard-loss improvement before production numerical implementation. Unresolved decisions block dependent tasks. |
-| SPL03-003 | Freeze the small Python result/operation contract, CLI command names/modes, TOML fields, diagnostic trace schema, and trained-model schema; document module boundaries and failure behavior.                                                           | SPL03-002.                                                              | Approved interface table separates frozen forward, gradient/proposal, application, and persistence; preserves legacy schemas and commands; specifies exact shapes/dtypes, ownership, stale-trace prevention, and unsupported-mode errors. No generic optimizer/trainer or arbitrary-depth network API.                                                                                                                       |
+| ID        | Task and affected modules                                                                                                                                                                                                                                                                         | Dependencies                                                            | Acceptance and required evidence                                                                                                                                                                                                                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SPL03-001 | Record the completed `0.2.0` baseline and a release-specific implementation/evidence plan in `docs/plans/`; identify shared APIs and legacy artifacts that must remain unchanged.                                                                                                                 | Completed `0.2.0` release evidence, not the existence of its PRD alone. | Baseline version/commit, linked regression/release evidence, outstanding blockers, requirement-to-task map, and explicit distinction between readiness and completion. No claim that this document supplies missing baseline proof.                                                                                                                                              |
+| SPL03-002 | Review all Section 5 proposals and the supplied complete one-step, three-step, repeated-learning, and asymmetric calculations in the worked-example companion; record an accepted ADR and synchronize `math-spec.md`, architecture, and this PRD. Obtain maintainer implementation authorization. | SPL03-001.                                                              | Maintainer approval names same-timestep propagation, surrogate, differentiated soft reset, loss normalization, BPTT terminal/initial conditions, SGD ownership, fixtures, and tolerances. Recheck the supplied arithmetic independently; any approved change must update every affected walkthrough before numerical implementation. Unresolved decisions block dependent tasks. |
+| SPL03-003 | Freeze the small Python result/operation contract, CLI command names/modes, TOML fields, diagnostic trace schema, and trained-model schema; document module boundaries and failure behavior.                                                                                                      | SPL03-002.                                                              | Approved interface table separates frozen forward, gradient/proposal, application, and persistence; preserves legacy schemas and commands; specifies exact shapes/dtypes, ownership, stale-trace prevention, and unsupported-mode errors. No generic optimizer/trainer or arbitrary-depth network API.                                                                           |
 
 ### EP03-02: Numerical implementation
 
@@ -312,11 +298,11 @@ Every task below is planned, not started by this PRD. All IDs use the release-sp
 
 ### EP03-04: Teaching and release evidence
 
-| ID        | Task and affected modules                                                                                                                                                                            | Dependencies                                                  | Acceptance and required evidence                                                                                                                                                                                                                                                                                               |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| SPL03-030 | Add the bounded executable teaching inventory and worked arithmetic under `examples/` and public docs, including the explicit ANN baseline.                                                          | SPL03-011, SPL03-012, SPL03-021.                              | Every Section 6 example runs through the installed package where applicable and exposes its expected quantities. ANN forward, derivatives, and update match independent smooth arithmetic; comparison explains rate/static and temporal differences without ranking performance. Examples include exact reproducible commands. |
-| SPL03-031 | Add focused unit/integration regressions for the approved mathematical and consumer contracts; update affected existing tests.                                                                       | SPL03-010 through SPL03-012, SPL03-020, SPL03-021, SPL03-030. | Section 7 cases and EV03-01 through EV03-06 have linked evidence. Numerical oracle does not call production backward code; tests exercise actual CLI, persistence, and nonmutation behavior rather than mock echoes. Canonical legacy suite remains passing.                                                                   |
-| SPL03-032 | Synchronize README/public API/math/architecture/glossary/verification/limitations/definition of done and release notes; complete release gate and package metadata for `0.3.0` only when authorized. | SPL03-031 and all prior task evidence.                        | Complete Section 10 evidence ledger, canonical repository verification, built-package teaching/CLI smoke results, and explicit maintainer completion decision. Record failures/limitations rather than marking the release complete from task count. Publishing/tagging remains separately authorized.                         |
+| ID        | Task and affected modules                                                                                                                                                                            | Dependencies                                                  | Acceptance and required evidence                                                                                                                                                                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SPL03-030 | Implement the bounded executable teaching inventory under `examples/` and connect public docs to the already-written mathematical walkthroughs.                                                      | SPL03-011, SPL03-012, SPL03-021.                              | Every Section 6 example runs through the installed package and reproduces the supplied forward, backward, update, and final inference calculations. Add exact reproducible commands only after their interfaces exist.                                                                                 |
+| SPL03-031 | Add focused unit/integration regressions for the approved mathematical and consumer contracts; update affected existing tests.                                                                       | SPL03-010 through SPL03-012, SPL03-020, SPL03-021, SPL03-030. | Section 7 cases, EV03-01 through EV03-04, and EV03-06 have linked evidence. Numerical oracle does not call production backward code; tests exercise actual CLI, persistence, and nonmutation behavior rather than mock echoes. Canonical legacy suite remains passing.                                 |
+| SPL03-032 | Synchronize README/public API/math/architecture/glossary/verification/limitations/definition of done and release notes; complete release gate and package metadata for `0.3.0` only when authorized. | SPL03-031 and all prior task evidence.                        | Complete Section 10 evidence ledger, canonical repository verification, built-package teaching/CLI smoke results, and explicit maintainer completion decision. Record failures/limitations rather than marking the release complete from task count. Publishing/tagging remains separately authorized. |
 
 ## 10. Release evidence ledger
 
@@ -328,7 +314,6 @@ Each evidence entry must record the exact command or calculation, fixture/config
 | EV03-02 | Three-step BPTT and asymmetric independent oracle.                        | Every local/temporal contribution and summed gradient matches approved values and tolerances; the temporal/reset paths demonstrably affect the answer.                                                                                   |
 | EV03-03 | One applied SGD update and the fixed-count learning run.                  | Applied values match the proposal, all reported values stay finite, the declared final hard-forward loss improves, and output changes toward the target with no hidden restart or best-iterate selection.                                |
 | EV03-04 | Same-weights frozen inference and fresh-process saved-model reload.       | Training-forward and inference traces agree for both layers, loaded weights/settings are unchanged, and inference succeeds with no target/training settings.                                                                             |
-| EV03-05 | ANN worked comparison.                                                    | Explicit forward, exact smooth gradients, and update match independent arithmetic; prose identifies why this is not an equivalent temporal model or benchmark.                                                                           |
 | EV03-06 | Legacy, validation, ownership, determinism, and application checks.       | Existing contracts remain passing; malformed input and artifact cases fail correctly; caller arrays/global RNG remain unchanged; installed examples and both CLI flows run as documented.                                                |
 | EV03-07 | Final repository/release gate.                                            | Formatting, documentation checks, lint, typing, non-reference tests/coverage, build, and applicable platform CI satisfy the current canonical verification guide; all previous evidence is linked and maintainer completion is recorded. |
 
@@ -349,7 +334,7 @@ At implementation completion, use the current [verification guide](../verificati
 - Every required story and functional requirement is implemented and linked to evidence.
 - Both matrices learn through the specified layer and temporal paths; one applied update and the bounded repeated-learning outcome are demonstrated.
 - Frozen inference uses the same hard-spike forward equations and final learned weights, both in memory and after safe reload.
-- The ANN mathematical baseline and all teaching examples are runnable and explained without framework delegation.
+- All teaching examples are runnable and explained without framework delegation.
 - Legacy contracts, shapes/dtypes, numerical boundaries, ownership, deterministic behavior, package exports, CLI/TOML, and artifact errors have applicable evidence.
 - Public documentation accurately describes the delivered limits; canonical checks and applicable CI pass; no failed evidence is represented as success.
 - Maintainer completion is explicit. A tag or publication requires separate authorization.
