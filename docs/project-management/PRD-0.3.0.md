@@ -1,16 +1,16 @@
 # SpikeLab SNN 0.3.0 Product Requirements Document
 
-**Document status:** Future scope approved; mathematical design and implementation authorization pending\
-**Document revision:** 1.2\
+**Document status:** EP03-01 complete; mathematics, tolerances, and interfaces frozen; numerical implementation authorized but not started\
+**Document revision:** 1.5\
 **Target release:** `v0.3.0`\
-**Date:** 2026-09-17\
+**Date:** 2026-10-13\
 **Owner:** Repository maintainer\
 **Required baseline before implementation:** Completed `0.2.0` release evidence and [its PRD](PRD-0.2.0.md)\
 **Related:** [Original roadmap](PRD.md#27-future-roadmap), [math specification](../math-spec.md), [architecture](../architecture.md), [definition of done](../definition-of-done.md)
 
-This PRD authorizes planning, not numerical implementation. The maintainer approved training fundamentals as the `0.3.0` scope. The equations below are concrete proposals for review, not accepted extensions of the current mathematical specification. An accepted ADR, synchronized normative mathematics, and explicit implementation authorization are blocking prerequisites. No API, example, test result, or release capability described here is claimed to exist already. Completing this document does not authorize tagging, pushing, or publishing.
+The maintainer approved the mathematical directions and reviewed teaching fixtures on 2026-10-12, then accepted [ADR-0003](../adr/0003-explicit-two-layer-training.md), concrete tolerances, and numerical implementation authorization on 2026-10-13, conditional on completing EP03-01. That gate is complete: accepted equations are incorporated into the normative specification and [SPL03-003](../plans/SPL03-003.md) freezes the interfaces. Readiness documentation does not claim any training API, executable example, implementation test result, or release capability already exists; tagging, pushing, and publication remain separately authorized.
 
-This prerequisite does not assert that `0.2.0` is already release-complete. Its [release evidence plan](../plans/SPL02-001.md) records local verification and the remaining remote CI prerequisite; that record, not this future PRD, determines baseline readiness.
+The maintainer confirmed `0.2.0` complete on 2026-10-12. Its [release evidence plan](../plans/SPL02-001.md) records that decision alongside the historical local verification and remote-CI limitation. Treat the baseline as complete; do not reopen its release gate or infer a new CI run from this confirmation.
 
 ## 1. Purpose and release boundary
 
@@ -22,14 +22,14 @@ The minimum teaching network has one input channel, one hidden LIF neuron, and o
 
 The release remains NumPy-only at runtime, CPU-based, unbatched, and offline. There is no framework/autograd runtime, GPU backend, dataset acquisition, or general training infrastructure. Earlier inference and encoding behavior remains unchanged.
 
-The complete [worked mathematical examples](../worked-examples-0.3.0.md) are part of this PRD's teaching requirements, not a future writing task. They explain the chosen formulas, parameters, hyperparameters, and initial states; substitute the numbers at every forward/backward step; and carry updates through to final frozen inference. They instantiate the proposed conventions below and still require approval before implementation.
+The complete [worked mathematical examples](../worked-examples-0.3.0.md) are part of this PRD's teaching requirements, not a future writing task. They explain the chosen formulas, parameters, hyperparameters, and initial states; substitute the numbers at every forward/backward step; and carry updates through to final frozen inference. Directions, fixtures, and concrete tolerances are approved and synchronized into normative mathematics. Exact interfaces are frozen; the next work is implementation, not selecting new equations.
 
 ## 2. Authority, readiness, and completion
 
 1. The current [math specification](../math-spec.md) remains authoritative for `0.2.0` behavior, including `>=` threshold comparison, leak before current integration, reset behavior, time-major Boolean spikes, output-by-input weight orientation, physical encoder clocks, and independent sequential records.
-1. This PRD approves the bounded teaching requirements. It does not silently approve a surrogate derivative, reset derivative, objective, or multilayer timing convention.
-1. `SPL03-001` records completed baseline evidence. `SPL03-002` obtains maintainer decisions and an accepted ADR, synchronizes the normative math and architecture, and records implementation authorization. Numerical implementation tasks depend on both.
-1. If review changes a proposed equation or fixture, update this PRD, the ADR, math specification, expected arithmetic, and dependent tasks before implementation. A developer must not select a different derivative or objective merely to make a demo learn.
+1. This PRD records the bounded requirements; [ADR-0003](../adr/0003-explicit-two-layer-training.md) and the normative math specification record the accepted numerical contract.
+1. [SPL03-001](../plans/SPL03-001.md) is complete: baseline identity/provenance, requirement/evidence map, and legacy compatibility inventory are recorded. [SPL03-002](../plans/SPL03-002.md) is complete: independently checked arithmetic, accepted ADR, concrete tolerance approval, normative synchronization, and conditional implementation authorization are recorded. [SPL03-003](../plans/SPL03-003.md) is complete: exact interfaces and schemas are frozen. EP03-01's readiness condition is satisfied; numerical implementation starts with SPL03-010 as a separate task.
+1. If review changes an approved equation or fixture, obtain approval and update this PRD, the ADR, math specification, expected arithmetic, and dependent tasks before implementation. A developer must not select a different derivative or objective merely to make a demo learn.
 1. Implementation readiness is not release completion. Completion requires all observable behavior and evidence in Sections 9–12. A green unit suite alone is insufficient.
 
 No release date is promised. `0.4.0` may build on the completed evidence from this release, but its learning rules and neuron changes are not prerequisites for `0.3.0`.
@@ -68,19 +68,19 @@ No release date is promised. `0.4.0` may build on the completed evidence from th
 
 No learnable thresholds, leak factors, biases, initial states, encoders, or surrogate parameters. No optimizer abstraction, momentum, Adam, schedules, clipping, regularization, automatic early stopping, hyperparameter search, minibatches, cross-record gradients, train/validation pipelines, data loaders, arbitrary-depth graph engine, recurrent connections, autograd, convolution, sparse operations, delayed synapses, or large datasets. Temporal membrane dependence is not recurrent connectivity.
 
-STDP, adaptive thresholds, and refractory behavior belong to separate `0.4.0` planning. No Cartesian product of training with every encoder, decoder, reset policy, or later neuron extension is required. Legacy inference retains both hard and soft reset. The proposed new training path supports soft reset only; unsupported training reset requests must fail explicitly rather than silently switching modes.
+STDP, adaptive thresholds, and refractory behavior belong to separate `0.4.0` planning. No Cartesian product of training with every encoder, decoder, reset policy, or later neuron extension is required. Legacy inference retains both hard and soft reset. The approved new training path supports soft reset only; unsupported training reset requests must fail explicitly rather than silently switching modes.
 
 No live packet capture, malicious-activity detector, language model, event-camera adapter, neuromorphic export, or production deployment is included. Future nanoSpikeGPT and cyberspike work motivates learning the mathematics, not a claim that these demonstrations establish capability or suitability for those projects. `0.5.0` and data/hardware-oriented work remain deferred.
 
-## 5. Mathematical design proposals: approval required
+## 5. Approved mathematical design
 
-Every subsection in this section is **proposed**, except the explicitly preserved `0.2.0` equations. `SPL03-002` must resolve and approve the entire contract, including concrete fixture values and tolerances, before numerical code is written. The proposal deliberately chooses one convention at each decision point rather than adding selectable variants.
+The maintainer approved these directions and fixtures on 2026-10-12, and accepted ADR-0003, the concrete tolerance policy, and conditional implementation authorization on 2026-10-13. The [normative training section](../math-spec.md#version-030-two-layer-supervised-training) is authoritative. This design deliberately chooses one convention at each decision point rather than adding selectable variants. Acceptance is not evidence of implemented behavior.
 
 ### 5.1 Shapes, layers, and timing
 
 Let input `X` have Boolean shape `(T, E)`, hidden width be `H`, and output width be `O`. Let `W1` have shape `(H, E)` and `W2` shape `(O, H)`. Each layer has fixed float64 vectors `theta_l`, `beta_l`, and initial state of its own width. Currents and both membrane traces have shape `(T, width)` and dtype float64; spikes have the same shape and dtype bool. Each gradient has exactly its weight matrix's shape and dtype float64. Targets have shape `(O,)`.
 
-Proposed new inter-layer convention: at each timestep, compute the entire hidden update first, then feed its current-timestep Boolean spikes to the output layer. There is no inter-layer one-step delay:
+Approved inter-layer convention: at each timestep, compute the entire hidden update first, then feed its current-timestep Boolean spikes to the output layer. There is no inter-layer one-step delay:
 
 ```text
 A1[t] = X[t]
@@ -96,11 +96,11 @@ S2[t] = U2_pre[t] >= theta2
 U2_post[t] = U2_pre[t] - theta2 * S2[t]
 ```
 
-The LIF update and soft-reset arithmetic are preserved from `0.2.0`; applying them in this two-layer same-timestep order is new and needs approval. Boolean spikes are interpreted as zero or one in numerical products. The forward pass never substitutes a smooth spike, during training or inference.
+The LIF update and soft-reset arithmetic are preserved from `0.2.0`; their new two-layer same-timestep composition is approved. Boolean spikes are interpreted as zero or one in numerical products. The forward pass never substitutes a smooth spike, during training or inference.
 
 ### 5.2 One surrogate and reset differentiation
 
-Proposed surrogate, using membrane distance `z = U_pre - theta`:
+Approved surrogate, using membrane distance `z = U_pre - theta`:
 
 ```text
 g(z) = 1 / (1 + abs(z))**2
@@ -109,17 +109,17 @@ backward substitute: dS/dU_pre := g(z)
 
 The slope scale is fixed at one for this teaching release, not learned or exposed as a family of functions. This is a chosen backward rule, not the true derivative of the hard threshold. At threshold equality, the forward spike is true and the surrogate value is one.
 
-Proposed reset rule: differentiate the soft-reset expression through its spike dependence, using the same surrogate. Do not detach reset:
+Approved reset rule: differentiate the soft-reset expression through its spike dependence, using the same surrogate. Do not detach reset:
 
 ```text
 dU_post/dU_pre := 1 - theta * g(U_pre - theta)
 ```
 
-This derivative may be negative for some permitted thresholds. Do not clamp it. The ADR must explicitly accept this consequence, compare it with detached reset as an alternative, and state why the chosen rule is used. Detached reset and hard-reset backward variants are not additional release modes.
+This derivative may be negative for some permitted thresholds. Do not clamp it. ADR-0003 explicitly accepts this consequence and compares it with detached reset. Detached reset and hard-reset backward variants are not additional release modes.
 
 ### 5.3 Loss and target meaning
 
-Proposed objective: mean output spike rate against a supplied target rate vector, with mean half-squared error across outputs:
+Approved objective: mean output spike rate against a supplied target rate vector, with mean half-squared error across outputs:
 
 ```text
 r[j] = sum_t S2[t,j] / T
@@ -131,7 +131,7 @@ Require finite float64 target rates `0 <= y[j] <= 1` and exact shape `(O,)`, not
 
 ### 5.4 Reverse recurrence and matrix gradients
 
-The following proposal makes the temporal and layer paths explicit. Let `D_l[t]` denote the loss adjoint of `U_l_pre[t]` under the surrogate convention, and `Q_l[t]` the adjoint arriving through the future post-reset state. Iterate timesteps backward and, within each timestep, output before hidden:
+The following approved recurrence makes the temporal and layer paths explicit. Let `D_l[t]` denote the loss adjoint of `U_l_pre[t]` under the surrogate convention, and `Q_l[t]` the adjoint arriving through the future post-reset state. Iterate timesteps backward and, within each timestep, output before hidden:
 
 ```text
 D_l[T] = 0
@@ -145,11 +145,11 @@ G2 = sum_t outer(D2[t], S1[t])
 
 All weights in this recurrence are the weights that generated the cached forward trace, not partially updated values. The hidden-layer gradient contains the same-timestep downstream projection and its own temporal state path. Both matrix gradients sum shared-weight contributions across every timestep exactly once.
 
-Proposed initial/truncation convention: each sequence begins at a fixed supplied finite initial state, default zero. Initial state is treated as constant; no derivative is propagated into a prior sequence or into an initial-state parameter. Full BPTT spans all `T` timesteps, including the final timestep's loss contribution. There is no truncation window or state carry between repeated iterations: each iteration replays the same input from the same initial state with the current weight values. No backward graph or hidden state is reused across iterations.
+Approved initial/truncation convention: each sequence begins at a fixed supplied finite initial state, default zero. Initial state is treated as constant; no derivative is propagated into a prior sequence or into an initial-state parameter. Full BPTT spans all `T` timesteps, including the final timestep's loss contribution. There is no truncation window or state carry between repeated iterations: each iteration replays the same input from the same initial state with the current weight values. No backward graph or hidden state is reused across iterations.
 
 ### 5.5 Plain SGD and parameter ownership
 
-Proposed update:
+Approved update:
 
 ```text
 W1_new = W1 - learning_rate * G1
@@ -271,7 +271,7 @@ Core numerical modules may depend on NumPy, public numerical types, and validati
 
 ## 9. Ordered implementation tasks
 
-Every task below is planned, not started by this PRD. All IDs use the release-specific `SPL03` namespace. Dependencies denote completion evidence, not merely an existing file. Sibling tasks may proceed independently only after their shared numerical/API contract is approved.
+EP03-01 is complete: [SPL03-001](../plans/SPL03-001.md), [SPL03-002](../plans/SPL03-002.md), and [SPL03-003](../plans/SPL03-003.md) contain the baseline, accepted mathematical decision, and frozen interface evidence. The maintainer's conditional numerical implementation authorization is now effective; no EP03-02 implementation was performed during readiness. The ordered tasks below remain the release plan. All IDs use the release-specific `SPL03` namespace. Dependencies denote completion evidence, not merely an existing file. Sibling tasks may proceed independently only after their shared numerical/API contract is approved.
 
 ### EP03-01: Mathematical readiness
 

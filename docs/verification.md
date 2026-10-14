@@ -17,11 +17,13 @@ For future [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-manageme
 
 Keep adaptive thresholds, refractory periods, and local learning demonstrations separately testable. Do not infer support for every combination from passing isolated examples. The records below concern existing releases only.
 
-### Complete proposed learning calculations
+### Complete learning calculations and approval status
 
 The [0.3.0 walkthroughs](worked-examples-0.3.0.md), [0.4.0 local/state walkthroughs](worked-examples-0.4.0.md), and [0.4.0 recurrent walkthrough](worked-recurrence-0.4.0.md) provide the actual step-by-step mathematics, not only an inventory of examples to write. Each method identifies inputs, parameters, hyperparameters, and states; explains formula/value choices; substitutes numbers throughout the calculation; and finishes with the resulting weights or state and inference outcome.
 
 Check every displayed sequence and update using full-precision arithmetic, with exact fractions where practical. For temporal and multilayer gradients, an independent forward-sensitivity calculation through the declared surrogate graph can check a hand-derived reverse pass without finite-differencing hard spikes. Numerical agreement checks arithmetic under a convention; it neither approves that convention nor proves any future package implementation.
+
+The `0.3.0` directions, fixtures, and concrete [numerical tolerance policy](math-spec.md#approved-teaching-evidence-and-tolerances) are accepted under ADR-0003. [EP03-01](plans/SPL03-003.md) freezes interfaces and records schema/readiness smoke evidence; it does not establish production training or release completion. Use full-precision independent references for numerical tests, exact spikes and saved parameter bits, and separate allowances only for rounded documentation displays. The `0.4.0` extensions still require their own approval.
 
 ## Golden handwritten example
 

@@ -2,6 +2,14 @@
 
 All notable changes to SpikeLab SNN are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Recorded maintainer confirmation that `0.2.0` is complete and approval of the `0.3.0` mathematical directions and reviewed teaching fixtures on 2026-10-12.
+- Completed EP03-01 readiness on 2026-10-13: baseline/evidence map, accepted ADR-0003, normative training mathematics and approved float64 tolerances, synchronized architecture, and frozen Python/CLI/TOML/diagnostic/model contracts. The maintainer approved numerical implementation conditional on this completed gate; EP03-02 implementation has not started.
+- Corrected architecture documentation to preserve legacy result JSON without a required schema-version field. No production code, package version, or existing artifact format changed.
+
 ## [0.2.0] - Unreleased
 
 ### Added

@@ -2,7 +2,7 @@
 
 This page gives one minimal use of each supported Python API. Imports from names beginning with an underscore are internal. The CLI module is documented through `spikelab-snn --help`; its parser helpers are not library APIs.
 
-Examples describe implemented `0.2.0` capabilities. Keep them small and expose their mathematical inputs and results; the purpose is understanding the calculation, not concealing it behind a high-level framework. Planned training and learned-weight inference contracts belong to the [0.3.0 PRD](project-management/PRD-0.3.0.md), with local learning and neuron extensions in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Those plans do not introduce importable APIs until implementation and verification are complete.
+Examples describe implemented `0.2.0` capabilities. Keep them small and expose their mathematical inputs and results; the purpose is understanding the calculation, not concealing it behind a high-level framework. The [frozen 0.3.0 interface contract](plans/SPL03-003.md) specifies future Python operations, result fields, CLI/TOML, diagnostics, and model persistence under accepted ADR-0003; it is not an importable API yet. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Runnable examples are added only with implementation and verification.
 
 ## Package metadata
 

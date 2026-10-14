@@ -6,7 +6,7 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable. Its guiding pillar is **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**.
 
-> **Status:** Preparing the `v0.2.0` encoding release candidate. The original LIF and three encoder conventions are preserved. Tagging and publication remain separate release actions.
+> **Status:** The `v0.2.0` encoding release is complete, as confirmed by the maintainer on 2026-10-12. The original LIF and three encoder conventions are preserved. Tagging and publication are separate release actions.
 
 ## Features
 
@@ -416,7 +416,7 @@ See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for norma
 - [`docs/verification.md`](docs/verification.md): golden-example calculation, equation-to-test mapping, reference-test scope, and reproducibility.
 - [`docs/glossary.md`](docs/glossary.md): project terminology and mathematical symbols.
 - [`docs/limitations.md`](docs/limitations.md): model, capability, numerical, and interpretation limits.
-- [`docs/worked-examples-0.3.0.md`](docs/worked-examples-0.3.0.md): complete proposed multilayer training, temporal gradients, SGD, and frozen-inference calculations.
+- [`docs/worked-examples-0.3.0.md`](docs/worked-examples-0.3.0.md): approved multilayer training, temporal gradients, SGD, and frozen-inference calculations; [EP03-01 contracts](docs/plans/SPL03-003.md) are frozen for future implementation, not available training APIs.
 - [`docs/worked-examples-0.4.0.md`](docs/worked-examples-0.4.0.md): complete proposed local-learning and neuron-state calculations.
 - [`docs/worked-recurrence-0.4.0.md`](docs/worked-recurrence-0.4.0.md): complete proposed recurrent forward, gradient, weight-update, and inference calculations.
 

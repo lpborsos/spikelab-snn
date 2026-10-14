@@ -2,7 +2,7 @@
 
 **Status: arithmetic of the current proposals, not approved mathematics or implemented training.**
 
-This document expands [PRD 0.4.0, Section 8](project-management/PRD-0.4.0.md#8-proposed-one-step-recurrent-model), using the proposed loss, surrogate, and differentiated soft reset in [PRD 0.3.0, Section 5](project-management/PRD-0.3.0.md#5-mathematical-design-proposals-approval-required). The [math specification](math-spec.md) remains normative for implemented 0.2.0 behavior. Checking these calculations does not approve the proposed extensions, authorize implementation, or establish that a package API exists.
+This document expands [PRD 0.4.0, Section 8](project-management/PRD-0.4.0.md#8-proposed-one-step-recurrent-model), extending the approved loss, surrogate, and differentiated soft reset in [PRD 0.3.0, Section 5](project-management/PRD-0.3.0.md#5-approved-mathematical-design). The [math specification](math-spec.md) governs implemented 0.2.0 behavior and approved 0.3.0 training mathematics. The recurrent extensions here remain proposals: checking these calculations does not approve them, authorize their implementation, or establish that a package API exists.
 
 The first example isolates delayed feedback with hard reset. The second follows a different, non-symmetric network through a complete soft-reset forward pass, surrogate backward pass, one applied SGD update, and fresh frozen inference. Every input and parameter is explicit. No randomness, automatic differentiation framework, or finite difference of a hard-spike objective is involved.
 

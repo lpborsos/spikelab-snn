@@ -1,7 +1,7 @@
 # SpikeLab SNN Architecture
 
-**Status:** Authoritative for `v0.2.0` organization\
-**Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`
+**Status:** Authoritative for implemented `v0.2.0` organization and approved `v0.3.0` implementation boundaries\
+**Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/project-management/PRD-0.3.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`, `docs/adr/0003-explicit-two-layer-training.md`
 
 ## Architectural goals
 
@@ -17,7 +17,17 @@ Future learning code must keep forward state evolution, backward calculations or
 
 Use the smallest multilayer network and temporal unrolling that demonstrate both gradient paths in `0.3.0`. Add one-step delayed feedback in `0.4.0` without a general graph scheduler. Teach adaptive thresholds and refractory periods separately from basic gradient examples; do not require every learning rule to combine with every neuron extension. New module boundaries and equations require the release's design gate before implementation.
 
+Accepted [ADR-0003](adr/0003-explicit-two-layer-training.md) authorizes the bounded `0.3.0` training design and concrete tolerances, conditional on completion of EP03-01. [SPL03-002](plans/SPL03-002.md) records the approval and normative synchronization. This does not change the implemented package map below or claim numerical implementation.
+
 The intended endpoint is `0.4.0`. Reuse by future projects means understandable equations, explicit state/parameter contracts, and reproducible inference with learned weights, not adapters or speculative abstractions for nanoSpikeGPT, cyberspike, or deferred `0.5.0` work.
+
+### Approved 0.3.0 implementation boundaries
+
+The new path composes exactly two dense projections and reuses the approved LIF arithmetic. `network.py` owns validated two-layer parameters and fixed settings; `types.py` owns immutable forward/diagnostic result representations without importing CLI or persistence. `simulation.py` owns the shared hidden-before-output forward loop. The small `training.py` boundary owns the rate objective, explicit full BPTT, proposal diagnostics, and pure simultaneous SGD application.
+
+`config.py` parses separate training/inference configuration into validated objects. `configured.py` owns the fixed-count application loop and final forward report; no general trainer class or optimizer framework is introduced. `cli.py` only translates arguments/configuration and presents results. `serialization.py` owns a separate learned-model schema and never performs training or reconstructs weights from rounded display values. All new flows preserve existing single-layer commands, configuration, result arrays, errors, and artifacts.
+
+Forward, loss/gradient/proposal calculation, explicit update application, and learned-model persistence stay distinct. The [frozen SPL03-003 contract](plans/SPL03-003.md) selects a combined forward/backward proposal operation with no public cached-trace input, retaining an owned matching parameter snapshot in diagnostics. This prevents stale pairing without a mutable cache registry. Initial state resets between updates; only weights carry forward. The contract fixes exact signatures, result fields, failure ownership, and versioned schemas. No production files are introduced before their owning implementation tasks.
 
 ## System context
 
@@ -148,11 +158,11 @@ Loading uses JSON and NumPy's non-pickle array format. Pickle is prohibited. Dir
 
 The on-disk contract is:
 
-| Artifact       | Role                          | Required content                                                                                                                                    |
-| -------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `summary.json` | Human-readable metadata       | Schema version, package version, configuration, seed, trace shapes, spike counts, and first-spike times. It does not duplicate numerical traces.    |
-| `traces.npz`   | Authoritative lossless traces | `input_spikes`, `synaptic_current`, `membrane_pre_reset`, `output_spikes`, and `membrane_post_reset` arrays with the dtypes and orientations above. |
-| `*.csv`        | Optional convenience export   | Selected two-dimensional traces rendered as comma-separated values. CSV is not used by `load_result`.                                               |
+| Artifact       | Role                          | Required content                                                                                                                                                                       |
+| -------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `summary.json` | Human-readable metadata       | Package version, configuration, seed, trace shapes, spike counts, and first-spike times. Legacy results do not require a schema-version field. It does not duplicate numerical traces. |
+| `traces.npz`   | Authoritative lossless traces | `input_spikes`, `synaptic_current`, `membrane_pre_reset`, `output_spikes`, and `membrane_post_reset` arrays with the dtypes and orientations above.                                    |
+| `*.csv`        | Optional convenience export   | Selected two-dimensional traces rendered as comma-separated values. CSV is not used by `load_result`.                                                                                  |
 
 `load_result` requires matching `summary.json` and `traces.npz` files, rejects missing or unknown trace arrays, checks metadata against the arrays, and loads NPZ with `allow_pickle=False`.
 
