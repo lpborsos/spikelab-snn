@@ -2,16 +2,84 @@
 
 ## Status and how to read the arithmetic
 
-These examples instantiate the approved training mathematics in [PRD-0.3.0 sections 5–7](project-management/PRD-0.3.0.md#5-approved-mathematical-design) and the [normative specification](math-spec.md#version-030-two-layer-supervised-training). Directions and fixtures were approved on 2026-10-12; [ADR-0003](adr/0003-explicit-two-layer-training.md) records the 2026-10-13 tolerance approval and numerical implementation authorization conditional on EP03-01 completion. These are mathematical walkthroughs, not an implemented training API. The underlying single-layer LIF update is preserved.
+These examples instantiate the approved training mathematics in [PRD-0.3.0 sections 5–7](project-management/PRD-0.3.0.md#5-approved-mathematical-design) and the [normative specification](math-spec.md#version-030-two-layer-supervised-training). Directions and fixtures were approved on 2026-10-12; [ADR-0003](adr/0003-explicit-two-layer-training.md) records the 2026-10-13 tolerance approval and numerical implementation authorization conditional on EP03-01 completion. The underlying single-layer LIF update is preserved.
 
-EP03-02 subsequently implemented and verified the numerical Python operations
-against these unchanged calculations. See the [public API](public-api.md#two-layer-frozen-forward)
-and [numerical evidence](plans/SPL03-012.md). This document remains the mathematical
-derivation; CLI/model persistence and the installed example inventory are later tasks.
+EP03-02 implemented the numerical operations against these unchanged calculations;
+EP03-03 added CLI/configuration and model persistence. See the [public API](public-api.md#two-layer-frozen-forward),
+[numerical evidence](plans/SPL03-012.md), and [application evidence](plans/SPL03-021.md).
+The executable inventory below connects the derivations to installed package operations;
+it does not introduce another backward implementation or imply a `0.3.0` release.
 
 The intended reader is learning how input spikes become a weight change. Each example therefore follows the same order: identify what is fixed and what can learn, run the hard forward model, calculate the loss, propagate the chosen backward rule, propose new weights, explicitly apply them, and run frozen inference again. The three-step example also spells out both iterations of a fixed two-update run. No random initialization, encoder, stopping rule, clipping, momentum, or hidden objective is used.
 
 Fractions are exact. Decimal results are rounded to **12 places** for display; `≈` marks rounded arithmetic. Calculations used exact rational arithmetic for the SNN fixtures, including between learning iterations, rather than feeding displayed decimals into the next calculation. Float64 implementation checks use the [approved tolerance policy](math-spec.md#approved-teaching-evidence-and-tolerances): `rtol=1e-12`, `atol=1e-14` against full-precision references. Exact decimal transcription permits `5e-13` absolute rounding error; a direct float64-to-display check, if unavoidable, permits `5.1e-13` with zero relative tolerance. These display allowances never replace the implementation oracle. Agreement is not a promise of identical training bits across environments; spikes and persisted array bits remain exact.
+
+## Executable inventory
+
+Install this checkout using the [README installation instructions](../README.md#installation),
+then run from the repository root. The [Python teaching entry point](../examples/training_walkthrough.py)
+requires no arguments or import-path hacks:
+
+```bash
+python examples/training_walkthrough.py
+```
+
+It uses public package forward, proposal, explicit application, and persistence
+operations with expected arithmetic from sections 1–4. The following TOMLs expose
+the same fixtures through the existing CLI; they contain Boolean input spikes,
+explicit zero initial membranes, threshold `1`, beta `1/2`, and soft reset.
+
+| Fixture                                                            | Written derivation                                                               | Mode and expected result                                                                                                                                       |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`training-one-step.toml`](../examples/training-one-step.toml)     | [Section 1](#1-a-standalone-one-step-chain-rule-and-applied-sgd)                 | `walkthrough`: weights `(1, 1/2)`, `eta=3/2`, hidden/output spikes `1`/`0`, loss `1/2`, gradients `(-2/9, -4/9)`, proposed weights `(4/3, 7/6)`, zero updates. |
+| [`training-bptt.toml`](../examples/training-bptt.toml)             | [Section 2](#2-three-step-full-bptt-iteration-0-of-a-separate-two-update-run)    | `walkthrough`: weights `(4/5, 4/5)`, `eta=1/2`, hidden/output spikes `010`/`000`, loss `1/2`, gradients `(-195594185/541956096, -3475/13824)`, zero updates.   |
+| [`training-one-update.toml`](../examples/training-one-update.toml) | [Section 1, application](#step-3-propose-then-explicitly-apply)                  | `apply`, exactly one update of the standalone one-step model: weights `(4/3, 7/6)`, final hidden/output spikes `1`/`1`, loss `0`.                              |
+| [`training-repeated.toml`](../examples/training-repeated.toml)     | [Sections 2–4](#2-three-step-full-bptt-iteration-0-of-a-separate-two-update-run) | `apply`, exactly two updates of a separate three-step model: losses `1/2 -> 2/9 -> 0`, output spikes `000 -> 001 -> 111`, hidden spikes `010 -> 011 -> 111`.   |
+| [`trained-inference.toml`](../examples/trained-inference.toml)     | [Section 4](#4-final-learned-weight-frozen-inference-and-persistence-boundary)   | Target-free input only; with the saved two-update model both layers spike `111`, with no objective or backward calculation.                                    |
+
+The BPTT proposal and first applied pair are exactly
+`(5313619693/5419560960, 127967/138240)`, approximately
+`(0.980452057319, 0.925687210648)`. The final two-update pair is approximately
+`(1.128264184457218, 1.0834365477652739)`. Keep actual computed arrays between
+iterations and in saved models, never rounded display values.
+
+```bash
+python -m spikelab_snn train --config examples/training-one-step.toml
+python -m spikelab_snn train --config examples/training-bptt.toml
+python -m spikelab_snn train --config examples/training-one-update.toml
+python -m spikelab_snn train --config examples/training-repeated.toml
+```
+
+Walkthrough only reports a proposal: original weights remain unchanged,
+`proposal.applied=false`, and `updates_completed=0`. `updates` and model output
+are forbidden in that mode. Apply explicitly selects the proposed parameters
+and resets membrane to the fixed initial state before each next forward run.
+The final forward report is not another update or best-iterate selection.
+Append `--json` for the [versioned diagnostic records](plans/SPL03-003.md#versioned-json-diagnostic-records):
+one walkthrough record, or one applied record per update followed by `complete`.
+Both successful exit and that terminal record are required.
+
+### Executable fresh-process save and reload
+
+The [README save/reload commands](../README.md#save-and-reload-in-a-fresh-process)
+show CLI allocation and automatic extraction of the terminal `model_directory`.
+The Python entry point can also retain its final two-update model at an explicit,
+new directory for a separate CLI process:
+
+```bash
+python examples/training_walkthrough.py --output artifacts/python-trained-model
+python -m spikelab_snn infer --model artifacts/python-trained-model --config examples/trained-inference.toml --json
+```
+
+Inference loads `model.json` and lossless `parameters.npz`, not training targets
+or provenance. Its single `inference` record has `updates_completed=0` and no
+objective. Compare every `forward.hidden` and `forward.output` array with the
+saved model's final pre-save forward: `input_spikes`, `synaptic_current`,
+`membrane_pre_reset`, `output_spikes`, and `membrane_post_reset`.
+Saved parameter bits and Boolean spikes are exact; replay in the same environment
+with identical operation order is exact. Cross-environment numerical comparison
+uses the approved fixture tolerance above, not a promise of universal bitwise
+training identity. The equations and derivations below remain unchanged.
 
 ### Symbols, state, and ownership
 
@@ -874,4 +942,4 @@ That zero is the local finite difference of the actual hard loss; the specified 
 
 The values in this document were calculated in memory using Python 3.12.3: exact `Fraction` scalar arithmetic for SNN forward paths, reverse terms, gradient sums, and updates. The reported scalar loss history was checked as the exact sequence `1/2, 2/9, 0`; the two asymmetric before/after losses were checked as `25/64 -> 1/64` and `169/576 -> 17/576`. The displayed final scalar forward states were also checked using the specified binary64 frozen weights. The primitive difference and the zero finite difference of the hard one-step loss were calculated separately.
 
-This is numerical documentation evidence, not evidence that package training, CLI/configuration support, model persistence, or fresh-process loading exists. No production code, dependency, or tests are supplied by this document. The maintainer approved directions/fixtures on 2026-10-12 and concrete tolerances plus conditional numerical implementation authorization on 2026-10-13. [SPL03-002](plans/SPL03-002.md) records independent arithmetic checks and accepted normative synchronization. SPL03-003 freezes the interfaces before numerical implementation; approval does not itself deliver release behavior.
+This historical arithmetic record is numerical documentation evidence, not by itself evidence of package execution. The maintainer approved directions/fixtures on 2026-10-12 and concrete tolerances plus conditional numerical implementation authorization on 2026-10-13. [SPL03-002](plans/SPL03-002.md) records independent arithmetic checks and normative synchronization; [SPL03-003](plans/SPL03-003.md) freezes the interfaces. Subsequent [numerical](plans/SPL03-012.md) and [CLI/model evidence](plans/SPL03-021.md) record implementation separately. The executable inventory above calls those public operations without changing the approved calculations; approval and teaching examples do not themselves constitute a release.

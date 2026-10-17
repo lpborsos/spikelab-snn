@@ -8,8 +8,10 @@ Subsequent implementation: EP03-02 implements this unchanged numerical decision;
 EP03-03 adds configuration, CLI, and model persistence under the maintainer's
 ordered task requests. [SPL03-012](../plans/SPL03-012.md) and
 [SPL03-021](../plans/SPL03-021.md) link implementation and verification. The
-approval paragraph above records the earlier EP03-01 boundary; teaching/release
-completion remains pending.
+approval paragraph above records the earlier EP03-01 boundary. EP03-04's
+[teaching inventory](../plans/SPL03-030.md) and
+[regressions](../plans/SPL03-031.md) now verify this unchanged decision.
+[Release closure](../plans/SPL03-032.md) remains pending authorization and gate evidence.
 
 ## Date
 
@@ -17,7 +19,7 @@ completion remains pending.
 
 ## ADR Dependencies
 
-Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. [SPL03-003](../plans/SPL03-003.md) freezes the interfaces after this mathematical decision. EP03-01, EP03-02, and EP03-03 are complete; teaching/release evidence follows in EP03-04.
+Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. [SPL03-003](../plans/SPL03-003.md) freezes the interfaces after this mathematical decision. EP03-01/02/03 and SPL03-030/031 are complete; SPL03-032 records remaining release gates.
 
 ## Context
 

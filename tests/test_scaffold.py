@@ -7,12 +7,7 @@ import sys
 
 import pytest
 
-import spikelab_snn
 from spikelab_snn.cli import main
-
-
-def test_package_exposes_version() -> None:
-    assert spikelab_snn.__version__ == "0.2.0"
 
 
 def test_cli_main_accepts_no_arguments() -> None:

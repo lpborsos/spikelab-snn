@@ -113,6 +113,9 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 **Hard-rate loss**
 : Mean half-squared error between each output's Boolean spike rate and its supplied target rate. A surrogate step need not decrease it.
 
+**Last iterate**
+: The parameters after exactly the declared number of applied updates, followed by a separate final forward/loss report. The teaching run does not select a best earlier model or stop adaptively.
+
 ## Decoding and model accounting
 
 **Spike-count decoding**
@@ -122,7 +125,7 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 : Finds each output neuron's earliest spike. The earliest neuron wins; the lowest index resolves a tie. No winner is reported when no output neuron spikes.
 
 **Parameter**
-: A weight fixed during each forward/backward pass. Unreleased EP03-02 explicitly learns the two dense matrices; thresholds, decay, and initial state remain fixed.
+: A weight fixed during each forward/backward pass. Unreleased two-layer training explicitly learns the two dense matrices; thresholds, decay, and initial state remain fixed.
 
 **Hyperparameter**
 : A configured model value that controls behavior but is not counted as a weight. SpikeLab SNN reports threshold and decay values in this category.

@@ -33,7 +33,7 @@ Each extension must explain a mathematical principle with the smallest complete 
 - **[0.4.0: local learning and neuron behavior](docs/project-management/PRD-0.4.0.md).** Separate demonstrations of Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections, including gradients for feedback weights.
 - **0.5.0: deferred.** Data adapters, alternative backends, conversion, and hardware export are optional ideas, not planned completion requirements.
 
-The `0.3.0` numerical core and application/persistence delivery are implemented; EP03-04 teaching inventory and release evidence remain pending. `0.4.0` remains future scope and the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
+The `0.3.0` numerical core, application/persistence, executable teaching inventory, and focused regressions are implemented. The maintainer authorized `0.3.0` candidate metadata and format-only repair of the review notes; [the release ledger](docs/plans/SPL03-032.md) records verification. Current platform CI and the final maintainer completion decision remain required. The maintainer will handle commit/push and CI. `0.4.0` remains future scope and the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
 
 ## Installation
 
@@ -55,6 +55,72 @@ python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -e ".[dev,reference]"
 pytest -m reference tests/reference
 ```
+
+## Executable training walkthroughs (unreleased)
+
+After installing this checkout as above, run these commands from the repository
+root. They import the installed public package without `PYTHONPATH` or `sys.path`
+adjustments. The [Python example](examples/training_walkthrough.py) connects
+explicit expected arithmetic to the public numerical operations:
+
+```bash
+python examples/training_walkthrough.py
+python -m spikelab_snn train --config examples/training-one-step.toml
+python -m spikelab_snn train --config examples/training-bptt.toml
+python -m spikelab_snn train --config examples/training-one-update.toml
+python -m spikelab_snn train --config examples/training-repeated.toml
+```
+
+See the [written derivations and inventory](docs/worked-examples-0.3.0.md#executable-inventory)
+for intermediate values and the [configuration contract](docs/public-api.md#training-and-frozen-inference-configuration).
+
+| Configuration                                                   | Mode and completed updates | Expected result                                                                                                                                                                                     |
+| --------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`training-one-step.toml`](examples/training-one-step.toml)     | `walkthrough`, 0           | Hidden/output spikes `1`/`0`, loss `1/2`; gradients `(-2/9, -4/9)` propose `(4/3, 7/6)` without changing weights `(1, 1/2)`.                                                                        |
+| [`training-bptt.toml`](examples/training-bptt.toml)             | `walkthrough`, 0           | Hidden/output spikes `010`/`000`, loss `1/2`; gradients approximately `(-0.360904114639, -0.251374421296)` propose `(0.980452057319, 0.925687210648)` without changing `(0.8, 0.8)`.                |
+| [`training-one-update.toml`](examples/training-one-update.toml) | `apply`, 1                 | Apply the standalone one-step proposal: weights `(4/3, 7/6)`, final hidden/output spikes `1`/`1`, loss `1/2 -> 0`.                                                                                  |
+| [`training-repeated.toml`](examples/training-repeated.toml)     | `apply`, exactly 2         | A separate three-step model: hidden spikes `010 -> 011 -> 111`, output spikes `000 -> 001 -> 111`, losses `1/2 -> 2/9 -> 0`; final weights approximately `(1.128264184457218, 1.0834365477652739)`. |
+| [`trained-inference.toml`](examples/trained-inference.toml)     | Frozen inference, 0        | With the saved two-update model, both layers spike `111`; no target, loss calculation, surrogate, or update is requested.                                                                           |
+
+Spikes here are time-ordered Boolean trains rendered as `0`/`1`, not integer TOML
+inputs. Both layers use threshold `1`, beta `1/2`, soft reset, and zero initial
+state before every run. Only weights carry between updates. Rounded displays are
+not continuation weights; this fixture's loss decrease is not a convergence guarantee.
+
+### Save and reload in a fresh process
+
+These Bash commands save the two-update model, extract its actual directory from
+the successful terminal JSON record, and launch a separate inference process:
+
+```bash
+mkdir -p artifacts
+python -m spikelab_snn train --config examples/training-repeated.toml --output artifacts/trained-model --json > artifacts/training-report.jsonl &&
+MODEL_DIRECTORY="$(python -c 'import json; from pathlib import Path; rows = [json.loads(line) for line in Path("artifacts/training-report.jsonl").read_text().splitlines()]; final = rows[-1]; assert final["kind"] == "complete" and final["updates_completed"] == 2; print(final["model_directory"])')" &&
+python -m spikelab_snn infer --model "$MODEL_DIRECTORY" --config examples/trained-inference.toml --json
+```
+
+The CLI allocates a unique `<epoch_ns>-trained-model` sibling, not the literal
+requested directory. `model.json` and `parameters.npz` preserve actual computed
+weights and fixed settings; `training-evidence.json` is provenance, not an inference
+dependency. Inference `forward` should reproduce training `complete.final_forward`
+for **both** layers: input spikes, currents, pre-reset membranes, output spikes,
+and post-reset membranes. Saved parameter bits and Boolean arrays are exact;
+same-environment replay with identical operation order is exact. See the
+[tolerance policy](docs/math-spec.md#approved-teaching-evidence-and-tolerances)
+for cross-environment comparisons.
+
+For a Python-created model, choose a new, nonexistent output directory:
+
+```bash
+python examples/training_walkthrough.py --output artifacts/python-trained-model
+python -m spikelab_snn infer --model artifacts/python-trained-model --config examples/trained-inference.toml
+```
+
+Add `--json` to any training command for structured diagnostics. Walkthrough emits
+one record with `proposal.applied=false` and `updates_completed=0`; it never saves
+or applies its proposal. Apply emits one record per update followed by `complete`;
+require successful exit and that terminal record. Inference emits one
+`inference` record with zero updates and no objective.
 
 ## Quick start
 
@@ -408,7 +474,7 @@ configuration / encoded spikes
                                       +-> visualizations
 ```
 
-See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) for this release's scope. The original [`PRD.md`](docs/project-management/PRD.md) preserves the core plan and links the future release requirements; it does not override their release-specific scope.
+See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.3.0`](docs/project-management/PRD-0.3.0.md) for the current candidate's scope. [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) preserves the fixed-weight encoding release scope. The original [`PRD.md`](docs/project-management/PRD.md) preserves the core plan and links later release requirements; it does not override their release-specific scope.
 
 ## Documentation
 

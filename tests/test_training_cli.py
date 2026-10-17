@@ -212,8 +212,7 @@ def _failure(result: subprocess.CompletedProcess[str], status: int) -> list[dict
 
 
 def test_walkthrough_reports_complete_unapplied_proposal_without_artifacts(tmp_path):
-    text = _TRAINING.replace('mode = "apply"', 'mode = "walkthrough"').replace("updates = 2\n", "")
-    config = _config(tmp_path, text)
+    config = _ROOT / "examples" / "training-bptt.toml"
     result = _run(tmp_path, "train", "--config", str(config), "--json")
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
@@ -254,13 +253,13 @@ def test_walkthrough_reports_complete_unapplied_proposal_without_artifacts(tmp_p
         atol=1e-14,
     )
     assert actual["network"] != actual["proposed_network"]
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["config.toml"]
+    assert list(tmp_path.iterdir()) == []
     _no_artifacts(tmp_path)
 
 
 @pytest.mark.parametrize("save", [False, True], ids=["report-only", "save-and-infer"])
 def test_apply_exactly_two_updates_and_fresh_process_frozen_inference(tmp_path, save):
-    config = _config(tmp_path)
+    config = _ROOT / "examples" / "training-repeated.toml"
     arguments = ["train", "--config", str(config), "--json"]
     if save:
         arguments.extend(["--output", str(tmp_path / "trained")])
@@ -369,7 +368,7 @@ def test_apply_exactly_two_updates_and_fresh_process_frozen_inference(tmp_path, 
     }
     # Provenance is not an inference dependency and must never trigger training.
     (directory / "training-evidence.json").write_text("not JSON", encoding="utf-8")
-    config = _config(tmp_path, _INFERENCE)
+    config = _ROOT / "examples" / "trained-inference.toml"
     inference = _run(
         tmp_path, "infer", "--model", str(directory), "--config", str(config), "--json"
     )
@@ -500,3 +499,71 @@ def test_non_utf8_configuration_is_a_handled_error_without_artifacts(tmp_path):
     )
     assert _failure(result, 2) == []
     _no_artifacts(tmp_path)
+
+
+@pytest.mark.parametrize("applied", [False, True], ids=["proposal-only", "one-applied-update"])
+def test_documented_one_step_chain_rule_and_explicit_application(tmp_path, applied):
+    """The shipped scalar fixture preserves proposal/application and threshold semantics."""
+    fixture = "training-one-update.toml" if applied else "training-one-step.toml"
+    result = _run(tmp_path, "train", "--config", str(_ROOT / "examples" / fixture), "--json")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    records = _records(result)
+    assert [row["kind"] for row in records] == (
+        ["update", "complete"] if applied else ["walkthrough"]
+    )
+    proposal = records[0]["proposal"]
+    assert proposal["applied"] is False
+    assert proposal["objective"] == {"target_rates": [1.0], "output_rate": [0.0], "loss": 0.5}
+    for name, weight, gradient, slope, reset, candidate, spike in (
+        ("hidden", 1, -2 / 9, 1, 0, 4 / 3, True),
+        ("output", 1 / 2, -4 / 9, 4 / 9, 5 / 9, 7 / 6, False),
+    ):
+        assert proposal["network"][name]["weights"] == [[weight]]
+        expected_forward = {
+            "input_spikes": [[True]],
+            "synaptic_current": [[weight]],
+            "membrane_pre_reset": [[weight]],
+            "output_spikes": [[spike]],
+            "membrane_post_reset": [[weight - int(spike)]],
+        }
+        assert proposal["forward"][name] == expected_forward
+        expected_backward = {
+            "surrogate": [[slope]],
+            "reset_derivative": [[reset]],
+            "spike_adjoint": [[-2 / 9 if name == "hidden" else -1]],
+            "temporal_adjoint": [[0]],
+            "local_contribution": [[gradient]],
+            "temporal_contribution": [[0]],
+            "membrane_adjoint": [[gradient]],
+            "weight_contributions": [[[gradient]]],
+            "weight_gradient": [[gradient]],
+        }
+        for field, expected in expected_backward.items():
+            np.testing.assert_allclose(proposal[name][field], expected, rtol=1e-12, atol=1e-14)
+        np.testing.assert_allclose(
+            proposal["proposed_network"][name]["weights"], [[candidate]], rtol=1e-12, atol=1e-14
+        )
+        if applied:
+            final = records[-1]
+            assert final["updates_completed"] == 1
+            assert final["final_objective"] == {
+                "target_rates": [1.0],
+                "output_rate": [1.0],
+                "loss": 0.0,
+            }
+            assert final["final_network"] == records[0]["applied_network"]
+            assert final["final_network"] == proposal["proposed_network"]
+            for field in ("input_spikes", "output_spikes"):
+                assert final["final_forward"][name][field] == [[True]]
+            for field, value in (
+                ("synaptic_current", candidate),
+                ("membrane_pre_reset", candidate),
+                ("membrane_post_reset", candidate - 1),
+            ):
+                np.testing.assert_allclose(
+                    final["final_forward"][name][field], [[value]], rtol=1e-12, atol=1e-14
+                )
+        else:
+            assert records[0]["updates_completed"] == 0
+    assert list(tmp_path.iterdir()) == []

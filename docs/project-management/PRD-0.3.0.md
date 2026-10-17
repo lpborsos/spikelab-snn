@@ -1,14 +1,14 @@
 # SpikeLab SNN 0.3.0 Product Requirements Document
 
-**Document status:** EP03-01 and EP03-02 complete; numerical core verified; application/persistence and release delivery pending\
-**Document revision:** 1.6\
+**Document status:** Implementation and teaching/regressions complete through SPL03-031; SPL03-032 release closure blocked\
+**Document revision:** 1.7\
 **Target release:** `v0.3.0`\
-**Date:** 2026-10-13\
+**Date:** 2026-10-16\
 **Owner:** Repository maintainer\
 **Required baseline before implementation:** Completed `0.2.0` release evidence and [its PRD](PRD-0.2.0.md)\
 **Related:** [Original roadmap](PRD.md#27-future-roadmap), [math specification](../math-spec.md), [architecture](../architecture.md), [definition of done](../definition-of-done.md)
 
-The maintainer approved the mathematical directions and reviewed teaching fixtures on 2026-10-12, then accepted [ADR-0003](../adr/0003-explicit-two-layer-training.md), concrete tolerances, and numerical implementation authorization on 2026-10-13, conditional on completing EP03-01. That gate is complete and [SPL03-003](../plans/SPL03-003.md) freezes the interfaces. EP03-02 now implements the numerical Python core with evidence in SPL03-010/011/012. Training CLI/TOML, trained-model persistence, installed teaching inventory, and release completion remain later tasks; tagging, pushing, and publication remain separately authorized.
+The maintainer approved the mathematical directions and reviewed teaching fixtures on 2026-10-12, then accepted [ADR-0003](../adr/0003-explicit-two-layer-training.md), concrete tolerances, and numerical implementation authorization on 2026-10-13, conditional on completing EP03-01. That gate is complete and [SPL03-003](../plans/SPL03-003.md) freezes the interfaces. EP03-02/03 implement the numerical core, training CLI/TOML, and trained-model persistence. [SPL03-030](../plans/SPL03-030.md) and [SPL03-031](../plans/SPL03-031.md) complete executable teaching and regression evidence. The maintainer has authorized format-only repairs and `0.3.0` candidate metadata under [SPL03-032](../plans/SPL03-032.md), and will handle commit/push and CI. Current platform CI and the final maintainer completion decision remain required; tagging and publication remain separately authorized.
 
 The maintainer confirmed `0.2.0` complete on 2026-10-12. Its [release evidence plan](../plans/SPL02-001.md) records that decision alongside the historical local verification and remote-CI limitation. Treat the baseline as complete; do not reopen its release gate or infer a new CI run from this confirmation.
 
@@ -271,7 +271,7 @@ Core numerical modules may depend on NumPy, public numerical types, and validati
 
 ## 9. Ordered implementation tasks
 
-EP03-01, EP03-02, and EP03-03 are complete. Numerical implementation followed SPL03-010, SPL03-011, SPL03-012; frozen inference delivery followed SPL03-020, then SPL03-021. Their linked plans record focused tests, direct numerical/CLI/reload smoke evidence, and the local repository gate. Remaining delivery starts with SPL03-030. Dependencies denote completion evidence, not merely an existing file; this status does not mark EP03-04 or the release complete.
+EP03-01, EP03-02, and EP03-03 are complete. Numerical implementation followed SPL03-010, SPL03-011, SPL03-012; frozen inference delivery followed SPL03-020, then SPL03-021. SPL03-030's executable inventory and SPL03-031's regressions are now complete in order. SPL03-032 has synchronized documentation and assembled local/wheel evidence but remains blocked on release gate closure and explicit authorization. Dependencies denote completion evidence, not merely an existing file; EP03-04 and the release are not yet complete.
 
 ### EP03-01: Mathematical readiness
 
@@ -291,10 +291,9 @@ EP03-01, EP03-02, and EP03-03 are complete. Numerical implementation followed SP
 
 Completion evidence: [SPL03-010](../plans/SPL03-010.md),
 [SPL03-011](../plans/SPL03-011.md), and [SPL03-012](../plans/SPL03-012.md).
-All three tasks are complete; existing CLI/configuration and artifact contracts
-remain unchanged. The numerical evidence contributes to EV03-01/02/03/06;
-installed walkthrough/CLI/model evidence required by the full release ledger
-remains pending.
+All three numerical tasks are complete. SPL03-020/021 add CLI/configuration and
+model artifacts without changing legacy contracts. Full teaching and application
+evidence is linked in the Section 10 ledger; release closure remains separate.
 
 ### EP03-03: Frozen inference delivery
 
@@ -307,8 +306,8 @@ Completion evidence: [SPL03-020](../plans/SPL03-020.md) and
 [SPL03-021](../plans/SPL03-021.md). Both tasks are complete: strict inference-only
 model persistence, explicit walkthrough/apply TOML/CLI, versioned diagnostics,
 separate training evidence, and fresh-process same-weights inference are
-implemented. Legacy formats and package version remain unchanged. EP03-04 still
-owns the executable teaching inventory and final release evidence/authorization.
+implemented. Legacy formats are unchanged. SPL03-030/031 now deliver teaching
+and regressions; SPL03-032 prepares authorized candidate metadata and release closure.
 
 ### EP03-04: Teaching and release evidence
 
@@ -317,6 +316,12 @@ owns the executable teaching inventory and final release evidence/authorization.
 | SPL03-030 | Implement the bounded executable teaching inventory under `examples/` and connect public docs to the already-written mathematical walkthroughs.                                                      | SPL03-011, SPL03-012, SPL03-021.                              | Every Section 6 example runs through the installed package and reproduces the supplied forward, backward, update, and final inference calculations. Add exact reproducible commands only after their interfaces exist.                                                                                 |
 | SPL03-031 | Add focused unit/integration regressions for the approved mathematical and consumer contracts; update affected existing tests.                                                                       | SPL03-010 through SPL03-012, SPL03-020, SPL03-021, SPL03-030. | Section 7 cases, EV03-01 through EV03-04, and EV03-06 have linked evidence. Numerical oracle does not call production backward code; tests exercise actual CLI, persistence, and nonmutation behavior rather than mock echoes. Canonical legacy suite remains passing.                                 |
 | SPL03-032 | Synchronize README/public API/math/architecture/glossary/verification/limitations/definition of done and release notes; complete release gate and package metadata for `0.3.0` only when authorized. | SPL03-031 and all prior task evidence.                        | Complete Section 10 evidence ledger, canonical repository verification, built-package teaching/CLI smoke results, and explicit maintainer completion decision. Record failures/limitations rather than marking the release complete from task count. Publishing/tagging remains separately authorized. |
+
+Completion evidence: [SPL03-030](../plans/SPL03-030.md) and
+[SPL03-031](../plans/SPL03-031.md) are complete. [SPL03-032](../plans/SPL03-032.md)
+records the executed local and clean-wheel ledger, authorized `0.3.0` candidate
+metadata, and remaining platform CI/final completion gates. The maintainer will
+handle commit/push and CI; no release completion decision is inferred.
 
 ## 10. Release evidence ledger
 
@@ -330,6 +335,11 @@ Each evidence entry must record the exact command or calculation, fixture/config
 | EV03-04 | Same-weights frozen inference and fresh-process saved-model reload.       | Training-forward and inference traces agree for both layers, loaded weights/settings are unchanged, and inference succeeds with no target/training settings.                                                                             |
 | EV03-06 | Legacy, validation, ownership, determinism, and application checks.       | Existing contracts remain passing; malformed input and artifact cases fail correctly; caller arrays/global RNG remain unchanged; installed examples and both CLI flows run as documented.                                                |
 | EV03-07 | Final repository/release gate.                                            | Formatting, documentation checks, lint, typing, non-reference tests/coverage, build, and applicable platform CI satisfy the current canonical verification guide; all previous evidence is linked and maintainer completion is recorded. |
+
+Executed evidence, including exact commands, source revision, Python/NumPy/platform,
+expected/actual values, and inspection paths, is recorded in
+[SPL03-032's ledger](../plans/SPL03-032.md#executed-release-evidence-ledger).
+EV03-01/02/03/04/06 have local evidence; EV03-07 remains blocked, not passed.
 
 At implementation completion, use the current [verification guide](../verification.md) and [definition of done](../definition-of-done.md) for exact commands rather than maintaining a competing command list here. Tests do not replace the actual one-update, repeated-learning, and fresh-process inference demonstrations.
 

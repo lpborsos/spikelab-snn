@@ -4,13 +4,17 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 
 ## [Unreleased]
 
+## 0.3.0 - Candidate, not released
+
 ### Added
 
 - Completed EP03-02 in order: validated owned two-layer soft-reset parameters and shared frozen forward traces; hard-rate loss and explicit full surrogate BPTT diagnostics; non-mutating SGD proposals, pure applied updates, and internal fixed-count orchestration.
 - Independent rational forward-sensitivity regressions cover both matrix gradients and every diagnostic; approved two-update learning changes output `000 -> 001 -> 111` with losses `1/2 -> 2/9 -> 0`.
-- Shape/domain/overflow diagnostics, immutable snapshots, fixed initial-state replay, and failure-without-completion checks for the new numerical path. Package version and legacy artifacts are unchanged.
+- Shape/domain/overflow diagnostics, immutable snapshots, fixed initial-state replay, and failure-without-completion checks for the new numerical path. Legacy artifact formats are unchanged.
 - EP03-03 model save/load with strict separate JSON/NPZ schema, lossless float64 parameters, explicit overwrite permission, and fresh-process trace equivalence.
 - Strict owned training/inference TOML configurations and `train`/`infer` commands. Explicit walkthrough versus fixed-count apply modes, full versioned JSONL diagnostics or layer/time tables, final model output, and separate normalized training evidence. Inference never needs targets or training state.
+- EP03-04 executable scalar chain-rule, full-BPTT, explicit one-update, exactly-two-update, and frozen-reload teaching inventory. Python walkthrough checks intermediate values, preserved original arrays, and exact fresh-process replay; five TOMLs exercise the existing CLI modes.
+- Shipped-fixture CLI regressions check independent one-step arithmetic and existing BPTT/learning/reload behavior; explicit-input training rejects accidental randomness. Platform and clean-wheel CI smoke commands now include the teaching inventory.
 
 ### Fixed
 
@@ -22,6 +26,7 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 - Recorded maintainer confirmation that `0.2.0` is complete and approval of the `0.3.0` mathematical directions and reviewed teaching fixtures on 2026-10-12.
 - Completed EP03-01 readiness on 2026-10-13: baseline/evidence map, accepted ADR-0003, normative training mathematics and approved float64 tolerances, synchronized architecture, and frozen Python/CLI/TOML/diagnostic/model contracts. The conditional numerical implementation authorization became effective after that gate.
 - Corrected architecture documentation to preserve legacy result JSON without a required schema-version field. The readiness work itself changed no production code, package version, or existing artifact format.
+- Linked the `0.3.0` teaching/regression and release evidence ledger. The maintainer authorized `0.3.0` candidate metadata and format-only repairs to eight review notes. Local verification remains distinct from current platform CI and final maintainer completion; no release, tag, push, or publication is claimed.
 
 ## [0.2.0] - Unreleased
 

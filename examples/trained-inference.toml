@@ -1,0 +1,4 @@
+# Worked examples section 4: weights and fixed settings come only from the model.
+# No target, learning rate, update count, or network override belongs here.
+[input]
+spikes = [[true], [true], [true]]

@@ -40,6 +40,8 @@ Use this checklist before requesting review. Mark an item not applicable only wh
 - [ ] For surrogate learning, checks verify the defined backward rule without misrepresenting hard-threshold finite differences as its reference derivative.
 - [ ] Two-layer numerical completion is distinguished from training CLI/model persistence and release completion; a bounded run reports every declared update and a separate last-iterate forward/loss result.
 - [ ] Training CLI walkthrough and apply modes remain explicit; inference reloads both layers in a fresh process without training settings, malformed artifacts fail, and saved evidence is separate from inference parameters.
+- [ ] Shipped teaching scripts and TOMLs reproduce the approved examples using an installed wheel; evidence records revision, environment, expected/actual values, and fresh-process replay.
+- [ ] Release completion distinguishes local evidence from current platform CI, explicit metadata authorization, and the maintainer's completion decision; tagging/publication require separate permission.
 - [ ] Optional neuron features are tested in their required demonstrations; unsupported combinations are explicit rather than implied.
 
 ## Full verification

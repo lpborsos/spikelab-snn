@@ -2,7 +2,13 @@
 
 This page gives one minimal use of each supported Python API. Imports from names beginning with an underscore are internal. The CLI module is documented through `spikelab-snn --help`; its parser helpers are not library APIs.
 
-Examples cover implemented `0.2.0` behavior and the unreleased EP03-02/03 two-layer numerical, configuration, CLI, and model-persistence paths. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these interfaces. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Package version remains `0.2.0` until the separately authorized release task.
+Examples cover preserved `0.2.0` behavior and the `0.3.0` candidate's two-layer numerical, configuration, CLI, and model-persistence paths. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these interfaces. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). The maintainer authorized `0.3.0` package metadata; current platform CI and final release completion remain pending.
+
+The [executable teaching inventory](worked-examples-0.3.0.md#executable-inventory)
+uses these public operations and the shipped TOML files. Run
+`python examples/training_walkthrough.py` for checked intermediate arrays,
+explicit application, and fresh-process frozen reload. [SPL03-032](plans/SPL03-032.md)
+records installed-wheel verification separately from release authorization.
 
 ## Package metadata
 

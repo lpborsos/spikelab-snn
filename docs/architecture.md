@@ -1,6 +1,6 @@
 # SpikeLab SNN Architecture
 
-**Status:** Authoritative for implemented `v0.2.0`, unreleased EP03-02/03 components, and remaining `v0.3.0` teaching/release boundaries\
+**Status:** Authoritative for implemented `v0.2.0`, unreleased two-layer learning and teaching components, and remaining `v0.3.0` release boundaries\
 **Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/project-management/PRD-0.3.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`, `docs/adr/0003-explicit-two-layer-training.md`
 
 ## Architectural goals
@@ -11,13 +11,21 @@
 - Separate pure numerical behavior from file, CLI, and plotting concerns.
 - Avoid plugin systems, framework abstractions, batching, and training infrastructure in the MVP.
 
-The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture covers implemented `0.2.0` behavior and the unreleased EP03-02/03 numerical, application, and persistence paths. Remaining `0.3.0` teaching/release work and `0.4.0` extensions are not completed components.
+The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture covers implemented `0.2.0` behavior and unreleased two-layer numerical, application, persistence, and teaching paths. Release authorization and `0.4.0` extensions are not completed components.
 
 Future learning code must keep forward state evolution, backward calculations or local plasticity, and parameter updates separately inspectable. Training and inference share forward equations. A frozen walkthrough calculates a proposed update without changing caller-owned weights; applying an update returns new parameter values. Keep numerical work independent of CLI, persistence, and display. NumPy operations and explicit derivatives remain the core, not framework autograd or a general-purpose training engine.
 
 Use the smallest multilayer network and temporal unrolling that demonstrate both gradient paths in `0.3.0`. Add one-step delayed feedback in `0.4.0` without a general graph scheduler. Teach adaptive thresholds and refractory periods separately from basic gradient examples; do not require every learning rule to combine with every neuron extension. New module boundaries and equations require the release's design gate before implementation.
 
 Accepted [ADR-0003](adr/0003-explicit-two-layer-training.md) authorizes the bounded training design and concrete tolerances. EP03-01 completed readiness; [SPL03-010](plans/SPL03-010.md), [SPL03-011](plans/SPL03-011.md), and [SPL03-012](plans/SPL03-012.md) record numerical implementation. [SPL03-020](plans/SPL03-020.md) and [SPL03-021](plans/SPL03-021.md) record model and CLI delivery. No release completion is implied.
+
+[SPL03-030](plans/SPL03-030.md) supplies executable teaching scripts and TOMLs;
+[SPL03-031](plans/SPL03-031.md) links mathematical and consumer regressions.
+The example script calls public numerical and persistence operations; its
+expected fractions/display tables are checks, not an alternative trainer.
+The independent forward-sensitivity oracle remains verification-only in tests.
+[SPL03-032](plans/SPL03-032.md) separates local/wheel evidence from platform CI
+and the maintainer's release decision.
 
 The intended endpoint is `0.4.0`. Reuse by future projects means understandable equations, explicit state/parameter contracts, and reproducible inference with learned weights, not adapters or speculative abstractions for nanoSpikeGPT, cyberspike, or deferred `0.5.0` work.
 

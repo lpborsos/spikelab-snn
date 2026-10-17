@@ -497,3 +497,41 @@ def test_nonfinite_calculations_reject_without_mutating_parameters(stage):
         propose_sgd(inputs, network, target_rates=target, learning_rate=eta)
     for layer, original in zip((network.hidden, network.output), before, strict=True):
         np.testing.assert_array_equal(layer.weights, original)
+
+
+def test_explicit_training_and_inference_require_no_randomness(monkeypatch):
+    from spikelab_snn.training import apply_sgd
+
+    def forbidden_randomness(*args, **kwargs):
+        raise AssertionError("explicit-input training must not request randomness")
+
+    # Catch global draws/reseeding and hidden generator construction without
+    # reading or changing global RNG state.
+    for name in (
+        "seed",
+        "random",
+        "random_sample",
+        "rand",
+        "randn",
+        "randint",
+        "normal",
+        "uniform",
+        "choice",
+        "default_rng",
+        "RandomState",
+    ):
+        monkeypatch.setattr(np.random, name, forbidden_randomness)
+    network = _scalar_network()
+    inputs = np.ones((3, 1), dtype=bool)
+    for expected_loss in (1 / 2, 2 / 9):
+        proposal = propose_sgd(inputs, network, target_rates=[1], learning_rate=0.5)
+        np.testing.assert_allclose(proposal.objective.loss, expected_loss, rtol=1e-12, atol=1e-14)
+        network = apply_sgd(proposal)
+    forward = simulate_two_layer(inputs, network)
+    np.testing.assert_array_equal(forward.output.output_spikes, [[True]] * 3)
+    np.testing.assert_allclose(
+        [network.hidden.weights[0, 0], network.output.weights[0, 0]],
+        [1.128264184457218, 1.0834365477652739],
+        rtol=1e-12,
+        atol=1e-14,
+    )

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from spikelab_snn import __version__
+
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -295,7 +297,7 @@ def test_encode_commands_emit_deterministic_time_major_json(tmp_path: Path) -> N
     assert rate.returncode == 0
     expected = {
         "encoder_type": "rate",
-        "package_version": "0.2.0",
+        "package_version": __version__,
         "raw_input_values": [0.0, 1.0],
         "seed": 7,
         "shape": [2, 2],
@@ -451,7 +453,7 @@ def test_simulate_saves_configured_artifacts_and_inspect_reloads_them(tmp_path: 
     assert summary["shapes"]["output_spikes"] == [6, 2]
     assert summary["spike_counts"] == [2, 1]
     assert summary["first_spike_times"] == [1, 1]
-    assert summary["package_version"] == "0.2.0"
+    assert summary["package_version"] == __version__
     assert summary["seed"] is None
 
 

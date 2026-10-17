@@ -64,6 +64,39 @@ they do not complete EP03-04's teaching inventory, release ledger, or remote CI.
 .venv/bin/pytest tests/test_core.py tests/test_model_serialization.py tests/test_training_config.py tests/test_training_cli.py -q
 ```
 
+### EP03-04 teaching and release evidence
+
+[SPL03-030](plans/SPL03-030.md) records actual execution of the Python walkthrough
+and all five shipped TOMLs; [SPL03-031](plans/SPL03-031.md) maps Section 7
+regressions to their independent numerical or consumer-visible assertions.
+Initial focused tests passed (278); the initial non-reference suite passed
+(731 tests, 2 optional-reference deselections, 93.48% coverage). After authorized
+candidate preparation, 76 focused metadata/CLI/persistence tests and the full
+730-test suite passed, again with 2 deselections and 93.48% coverage. The count
+difference is removal of a literal-version scaffold assertion, not numerical
+or consumer-contract coverage. Both whole-tree format checks, lint, typing,
+build, and the `0.3.0` clean-wheel teaching/reload smoke also passed.
+
+The [release ledger](plans/SPL03-032.md#executed-release-evidence-ledger) records
+the exact environment, fixture commands, expected/actual values, clean-wheel
+execution outside the checkout, and fresh-process replay of all ten forward
+arrays and eight parameter arrays. It also records failures and missing
+authorization: local numerical success is not current platform CI or release
+completion.
+
+```bash
+python examples/training_walkthrough.py
+python -m spikelab_snn train --config examples/training-one-step.toml --json
+python -m spikelab_snn train --config examples/training-bptt.toml --json
+python -m spikelab_snn train --config examples/training-one-update.toml --json
+python -m spikelab_snn train --config examples/training-repeated.toml --json
+```
+
+See the [executable inventory](worked-examples-0.3.0.md#executable-inventory)
+for saved-model and target-free inference commands. The maintainer authorized
+format-only repair of the eight review notes and `0.3.0` candidate metadata;
+the candidate gate results are recorded separately from the initial failures.
+
 ## Golden handwritten example
 
 The reciprocal-latency golden case uses two input values, two output neurons, and six timesteps.
@@ -253,7 +286,7 @@ python -m build
 
 ## Release gate
 
-CI runs the required gate on Python 3.11 and 3.12 on Linux and Python 3.12 on Windows. It executes all thirteen handwritten files and existing Python examples, audits dependencies, builds source and wheel distributions, and exercises a clean installed wheel including expanded encoders. Candidate tags must match `pyproject.toml`. The workflow retains artifacts but has no publication step. Local Linux verification cannot establish a green Windows job; platform CI remains a separate required pre-tag check. Current implementation evidence is recorded in [the release task plan](plans/SPL02-001.md).
+CI runs the required gate on Python 3.11 and 3.12 on Linux and Python 3.12 on Windows. Its commands execute all thirteen handwritten files, existing Python examples, and the new checked training walkthrough/TOMLs; audit dependencies; build source and wheel distributions; and exercise a clean installed wheel including expanded encoders, training, and frozen reload. Candidate tags must match `pyproject.toml`. The workflow retains artifacts but has no publication step. These are configured CI commands, not evidence that this revision has passed them remotely. Local Linux verification cannot establish a green Windows job; platform CI remains a separate required pre-tag check. Historical encoding evidence is in [SPL02-001](plans/SPL02-001.md); current training release evidence and blockers are in [SPL03-032](plans/SPL03-032.md).
 
 ### Name collision check
 

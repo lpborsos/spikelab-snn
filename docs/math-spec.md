@@ -398,3 +398,10 @@ The [worked examples](worked-examples-0.3.0.md) supply the exact fixtures and in
 - Twelve-place decimal transcription permits `5e-13` absolute rounding error evaluated with exact rational/decimal arithmetic. If comparing float64 directly with parsed display decimals is unavoidable, use `rtol=0`, `atol=5.1e-13` for these fixtures. Printed values are not implementation gradient oracles or continuation weights.
 - Persistence preserves the actual computed parameter array bits exactly. Same-environment deterministic replay with identical operation order is exact; cross-environment numerical comparisons use the fixture bound with exact spikes. Do not promise universal cross-platform/BLAS bitwise training identity.
 - These bounds do not cover arbitrary lengths or magnitudes. A different fixture tolerance requires justified review, never automatic widening after a failure. Non-finite arithmetic always fails.
+
+The [executable inventory](worked-examples-0.3.0.md#executable-inventory) now
+checks these approved fixtures through installed package operations, including
+both applied iterations and fresh-process inference. [SPL03-031](plans/SPL03-031.md)
+links the independent rational oracle and boundary regressions; no equations or
+tolerances changed during teaching delivery. [Release evidence](plans/SPL03-032.md)
+does not imply a general convergence result or completed release authorization.

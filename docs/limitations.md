@@ -1,8 +1,8 @@
 # Limitations
 
-SpikeLab SNN `v0.2.0` is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
+SpikeLab SNN's `v0.3.0` candidate is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
 
-The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. Unreleased EP03-02/03 implement the bounded two-layer numerical core, strict training/inference TOML/CLI, and lossless model persistence. The [0.3.0](project-management/PRD-0.3.0.md) teaching inventory/release work and [0.4.0](project-management/PRD-0.4.0.md) extensions remain pending.
+The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. EP03-02/03 implement the bounded two-layer numerical core, strict training/inference TOML/CLI, and lossless model persistence. EP03-04 supplies executable teaching examples and regression evidence; [release closure](plans/SPL03-032.md) still requires current platform CI and the final maintainer decision. The maintainer authorized candidate metadata and formatting repairs, not a release declaration. The [0.4.0](project-management/PRD-0.4.0.md) extensions remain future scope.
 
 Even after the intended `0.4.0` endpoint, toy learning results will not establish generalization to real data, biological fidelity, or readiness for language modeling or network intrusion detection. Future nanoSpikeGPT and cyberspike would need their own architectures, datasets, validation, scale, and security work. The deferred `0.5.0` ideas are not necessary for this simulator's completion.
 
