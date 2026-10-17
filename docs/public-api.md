@@ -2,13 +2,13 @@
 
 This page gives one minimal use of each supported Python API. Imports from names beginning with an underscore are internal. The CLI module is documented through `spikelab-snn --help`; its parser helpers are not library APIs.
 
-Examples cover preserved `0.2.0` behavior and the `0.3.0` candidate's two-layer numerical, configuration, CLI, and model-persistence paths. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these interfaces. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). The maintainer authorized `0.3.0` package metadata; current platform CI and final release completion remain pending.
+Examples cover preserved `0.2.0` behavior and the completed `0.3.0` two-layer numerical, configuration, CLI, and model-persistence paths. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these interfaces. Local learning and neuron extensions remain future, unapproved requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). The maintainer approved `0.3.0` completion on 2026-10-17 after successful platform CI; it is not tagged or published.
 
 The [executable teaching inventory](worked-examples-0.3.0.md#executable-inventory)
 uses these public operations and the shipped TOML files. Run
 `python examples/training_walkthrough.py` for checked intermediate arrays,
-explicit application, and fresh-process frozen reload. [SPL03-032](plans/SPL03-032.md)
-records installed-wheel verification separately from release authorization.
+explicit application, and fresh-process frozen reload. [SPL03-032](plans/SPL03-032.md#release-completion)
+records installed-wheel verification, platform CI, and maintainer completion approval; tagging and publication are not authorized.
 
 ## Package metadata
 
@@ -20,7 +20,7 @@ print(spikelab_snn.__version__)
 
 ## Two-layer frozen forward
 
-The unreleased EP03-02 numerical path composes two owned `DenseLIFNetwork`
+The `0.3.0` EP03-02 numerical path composes two owned `DenseLIFNetwork`
 layers. Both must use soft reset; output input width must equal hidden width.
 `simulate_two_layer` uses current-timestep hidden spikes, with no inter-layer
 delay, and returns named `.hidden` and `.output` `SimulationResult` traces.

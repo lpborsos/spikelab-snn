@@ -125,7 +125,7 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 : Finds each output neuron's earliest spike. The earliest neuron wins; the lowest index resolves a tie. No winner is reported when no output neuron spikes.
 
 **Parameter**
-: A weight fixed during each forward/backward pass. Unreleased two-layer training explicitly learns the two dense matrices; thresholds, decay, and initial state remain fixed.
+: A weight fixed during each forward/backward pass. Two-layer training in `0.3.0` explicitly learns the two dense matrices; thresholds, decay, and initial state remain fixed.
 
 **Hyperparameter**
 : A configured model value that controls behavior but is not counted as a weight. SpikeLab SNN reports threshold and decay values in this category.

@@ -1,8 +1,8 @@
 # Limitations
 
-SpikeLab SNN's `v0.3.0` candidate is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
+SpikeLab SNN `0.3.0` is an educational, inspectable simulator, complete but not tagged or published. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
 
-The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. EP03-02/03 implement the bounded two-layer numerical core, strict training/inference TOML/CLI, and lossless model persistence. EP03-04 supplies executable teaching examples and regression evidence; [release closure](plans/SPL03-032.md) still requires current platform CI and the final maintainer decision. The maintainer authorized candidate metadata and formatting repairs, not a release declaration. The [0.4.0](project-management/PRD-0.4.0.md) extensions remain future scope.
+The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. EP03-02/03 implement the bounded two-layer numerical core, strict training/inference TOML/CLI, and lossless model persistence. EP03-04 supplies executable teaching examples and regression evidence; [release closure](plans/SPL03-032.md#release-completion) records successful platform CI and maintainer approval of `0.3.0` completion on 2026-10-17. Tagging and publication are not authorized. The [0.4.0](project-management/PRD-0.4.0.md) extensions remain future, unapproved scope.
 
 Even after the intended `0.4.0` endpoint, toy learning results will not establish generalization to real data, biological fidelity, or readiness for language modeling or network intrusion detection. Future nanoSpikeGPT and cyberspike would need their own architectures, datasets, validation, scale, and security work. The deferred `0.5.0` ideas are not necessary for this simulator's completion.
 
@@ -11,7 +11,7 @@ Even after the intended `0.4.0` endpoint, toy learning results will not establis
 - **Simplified discrete neuron model.** The only neuron model is a discrete leaky integrate-and-fire (LIF) update. It omits conductance dynamics, refractory periods, adaptive thresholds, stochastic membrane behavior, and other biological mechanisms.
 - **Fixed-step LIF.** Every simulation advances in integer timesteps. Physical encoders can generate continuous-time arrivals before binning, but the LIF simulator has no continuous-time solver, variable step size, or event-driven scheduler.
 - **At most one spike per neuron per timestep.** Spikes use a boolean array. A neuron can emit only `True` or `False` in one step, even when a soft reset leaves its membrane above threshold.
-- **Bounded feedforward topology.** Legacy simulation has one projection; unreleased training has exactly two dense projections with same-timestep hidden propagation. There are no recurrent connections, arbitrary-depth graphs, sparse connectivity, or delayed synapses.
+- **Bounded feedforward topology.** Legacy simulation has one projection; `0.3.0` training has exactly two dense projections with same-timestep hidden propagation. There are no recurrent connections, arbitrary-depth graphs, sparse connectivity, or delayed synapses.
 - **Unbatched execution.** Spike trains have shape `(timesteps, features)`. There is no batch dimension.
 - **Fixed weights within each forward pass.** Explicit SGD returns new owned weights between runs; it never changes parameters during forward or backward execution.
 

@@ -6,9 +6,9 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable. Its guiding pillar is **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**.
 
-> **Status:** The `v0.2.0` encoding release is complete, as confirmed by the maintainer on 2026-10-12. The original LIF and three encoder conventions are preserved. Tagging and publication are separate release actions.
+> **Status:** `0.3.0` is complete, as approved by the maintainer on 2026-10-17; it is not tagged or published. The original LIF and encoder conventions are preserved. See the [release completion record](docs/plans/SPL03-032.md#release-completion).
 
-Unreleased EP03-02/03 now provide the [two-layer Python numerical path](docs/public-api.md#two-layer-frozen-forward) and [training/inference TOML and CLI flows](docs/public-api.md#training-and-frozen-inference-configuration): frozen forward traces, explicit surrogate BPTT, non-mutating proposals, applied SGD, and lossless trained-model save/load. The approved two-update fixture reaches zero hard-rate loss and reproduces both layers after fresh-process reload. This is not a `0.3.0` release.
+Completed EP03-02/03 provide the [two-layer Python numerical path](docs/public-api.md#two-layer-frozen-forward) and [training/inference TOML and CLI flows](docs/public-api.md#training-and-frozen-inference-configuration): frozen forward traces, explicit surrogate BPTT, non-mutating proposals, applied SGD, and lossless trained-model save/load. The approved two-update fixture reaches zero hard-rate loss and reproduces both layers after fresh-process reload.
 
 ## Features
 
@@ -29,11 +29,11 @@ The `v0.2.0` release does not include training, recurrent networks, multiple lay
 
 Each extension must explain a mathematical principle with the smallest complete worked example: explicit equations, state transitions, intermediate values, and independently checkable results. A weight update may be real training without requiring a training framework, large dataset, or performance benchmark.
 
-- **[0.3.0: training fundamentals](docs/project-management/PRD-0.3.0.md).** The smallest multilayer SNN and short sequence that demonstrate gradient propagation between layers and through time, a defined surrogate derivative, plain gradient descent, and inference with the resulting weights.
-- **[0.4.0: local learning and neuron behavior](docs/project-management/PRD-0.4.0.md).** Separate demonstrations of Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections, including gradients for feedback weights.
+- **[0.3.0: training fundamentals](docs/project-management/PRD-0.3.0.md) — complete; not tagged or published.** The smallest multilayer SNN and short sequence that demonstrate gradient propagation between layers and through time, a defined surrogate derivative, plain gradient descent, and inference with the resulting weights.
+- **[0.4.0: local learning and neuron behavior](docs/project-management/PRD-0.4.0.md) — future, unapproved scope.** Separate demonstrations of Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections, including gradients for feedback weights.
 - **0.5.0: deferred.** Data adapters, alternative backends, conversion, and hardware export are optional ideas, not planned completion requirements.
 
-The `0.3.0` numerical core, application/persistence, executable teaching inventory, and focused regressions are implemented. The maintainer authorized `0.3.0` candidate metadata and format-only repair of the review notes; [the release ledger](docs/plans/SPL03-032.md) records verification. Current platform CI and the final maintainer completion decision remain required. The maintainer will handle commit/push and CI. `0.4.0` remains future scope and the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
+The `0.3.0` numerical core, application/persistence, executable teaching inventory, and focused regressions are complete. [The release ledger](docs/plans/SPL03-032.md#release-completion) records successful platform CI and the maintainer's completion approval on 2026-10-17. Tagging and publication are not authorized. `0.4.0` remains future, unapproved scope and the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
 
 ## Installation
 
@@ -56,7 +56,7 @@ python -m pip install -e ".[dev,reference]"
 pytest -m reference tests/reference
 ```
 
-## Executable training walkthroughs (unreleased)
+## Executable training walkthroughs (0.3.0)
 
 After installing this checkout as above, run these commands from the repository
 root. They import the installed public package without `PYTHONPATH` or `sys.path`
@@ -474,7 +474,7 @@ configuration / encoded spikes
                                       +-> visualizations
 ```
 
-See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.3.0`](docs/project-management/PRD-0.3.0.md) for the current candidate's scope. [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) preserves the fixed-weight encoding release scope. The original [`PRD.md`](docs/project-management/PRD.md) preserves the core plan and links later release requirements; it does not override their release-specific scope.
+See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.3.0`](docs/project-management/PRD-0.3.0.md) for the completed `0.3.0` scope. [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) preserves the fixed-weight encoding release scope. The original [`PRD.md`](docs/project-management/PRD.md) preserves the core plan and links later release requirements; it does not override their release-specific scope.
 
 ## Documentation
 
@@ -512,7 +512,7 @@ The required gate excludes external reference libraries. CI runs `pytest -m refe
 
 ## Limitations
 
-SpikeLab SNN is an unbatched, feedforward educational simulator. Its unreleased learning path is limited to two soft-reset dense layers, the approved surrogate, and plain SGD. It has no biologically calibrated membrane model, hardware energy measurement, continuous-time LIF solver, or multi-spike-per-step representation. Encoder-only milliseconds and Hz do not change these limits. See [`docs/limitations.md`](docs/limitations.md).
+SpikeLab SNN is an unbatched, feedforward educational simulator. Its `0.3.0` learning path is limited to two soft-reset dense layers, the approved surrogate, and plain SGD. It has no biologically calibrated membrane model, hardware energy measurement, continuous-time LIF solver, or multi-spike-per-step representation. Encoder-only milliseconds and Hz do not change these limits. See [`docs/limitations.md`](docs/limitations.md).
 
 ## License
 

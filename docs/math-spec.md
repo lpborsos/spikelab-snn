@@ -1,6 +1,6 @@
 # SpikeLab SNN Mathematical Specification
 
-**Status:** Normative for implemented `v0.2.0` and the unreleased EP03-02/03 numerical and application paths; `v0.3.0` teaching/release work remains pending\
+**Status:** Normative for completed `0.3.0`, including preserved `v0.2.0` behavior and EP03-02/03 numerical and application paths; `0.3.0` is not tagged or published\
 **Sources:** [Original PRD](project-management/PRD.md), Section 10; [0.2.0 PRD](project-management/PRD-0.2.0.md), Sections 10 and 11; [ADR-0002](adr/0002-encoding-inputs-and-clock.md); [ADR-0003](adr/0003-explicit-two-layer-training.md).
 
 Code, tests, examples, and documentation must follow this specification. Changing an equation, comparison operator, indexing rule, array orientation, dtype convention, or update order requires maintainer approval and an ADR.
@@ -403,5 +403,5 @@ The [executable inventory](worked-examples-0.3.0.md#executable-inventory) now
 checks these approved fixtures through installed package operations, including
 both applied iterations and fresh-process inference. [SPL03-031](plans/SPL03-031.md)
 links the independent rational oracle and boundary regressions; no equations or
-tolerances changed during teaching delivery. [Release evidence](plans/SPL03-032.md)
-does not imply a general convergence result or completed release authorization.
+tolerances changed during teaching delivery. [Release completion](plans/SPL03-032.md#release-completion)
+records successful platform CI and maintainer approval on 2026-10-17, not authorization to tag or publish. Completion does not imply a general convergence result.

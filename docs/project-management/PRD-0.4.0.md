@@ -21,13 +21,13 @@ This is the intended project endpoint, subject to the release evidence below. It
 
 The current [mathematical specification](../math-spec.md), [architecture](../architecture.md), [ADR-0001](../adr/0001-core-design.md), and [ADR-0002](../adr/0002-encoding-inputs-and-clock.md) govern existing `0.2.0` behavior. The [0.2.0 PRD](PRD-0.2.0.md) defines the encoding/input expansion. These references do not already authorize the equations proposed here.
 
-Existing `0.2.0` functionality includes encoding, dense fixed-weight LIF simulation, hard and soft reset, decoders, and trace persistence. Training and the six additions in this document are not claimed to exist. The [0.3.0 PRD](PRD-0.3.0.md) plans the explicit training foundation. This release must consume its completed evidence and actual resulting interfaces, not assume proposed interfaces have shipped.
+Existing `0.2.0` functionality includes encoding, dense fixed-weight LIF simulation, hard and soft reset, decoders, and trace persistence. The [0.3.0 PRD](PRD-0.3.0.md) records the completed explicit two-layer training foundation, with [release acceptance approved on 2026-10-17](../plans/SPL03-032.md#release-completion). The six additions in this document remain unimplemented proposals. This release must consume the completed evidence and actual interfaces; `0.3.0` completion does not authorize any `0.4.0` mathematics or implementation.
 
 ### 2.1 Blocking mathematical gate
 
 All equations in Sections 5 through 9 are **candidate conventions pending maintainer approval**. Their precision makes a decision review possible; it does not make them normative. Before numerical implementation:
 
-1. Complete the `0.3.0` release criteria, including its explicit temporal differentiation, surrogate/reset convention, and frozen-weight inference evidence.
+1. The `0.3.0` release criteria are complete, including explicit temporal differentiation, surrogate/reset convention, and frozen-weight inference evidence; see [the completion record](../plans/SPL03-032.md#release-completion).
 1. Complete SPL04-001: record a maintainer decision on every candidate convention, with accepted ADR coverage and explicit implementation authorization. Address changes to ADR-0001's original feedforward/fixed-weight boundary explicitly; preserve its dependency, ownership, and baseline simulation rules.
 1. Complete SPL04-002: review the supplied full walkthroughs and synchronize approved equations, indexing, validation, examples, and affected architecture/API contracts into the authoritative math and design documents. Approve the concrete fixtures and numerical tolerance policy rather than leaving example derivations to implementation.
 1. If any proposal is changed or rejected, update this PRD and affected tasks before implementation. An unresolved choice blocks its numerical work; an implementation must not settle it implicitly.
@@ -226,7 +226,7 @@ dL/dW = sum_t outer(delta_I[t], X[t])
 
 In the reverse pass, each step must add `R.T @ delta_I[t+1]` to the spike adjoint at `t` before applying that step's approved surrogate derivative. The membrane-state path through `beta` and the approved reset derivative must also remain present. For the final step the future contribution is zero. Initial spikes are fixed zeros, so step zero has no direct feedback-weight contribution. Weight sharing accumulates contributions across the whole unrolled record; it is not a final-step-only gradient.
 
-The hard-reset fixture in Section 8.1 proves forward recurrence only. The training example must use the actual approved `0.3.0` training reset. Under that PRD's current **proposed** soft-reset-through-spike convention and mean-rate squared-error objective, the candidate one-layer reverse recurrence is:
+The hard-reset fixture in Section 8.1 proves forward recurrence only. The training example must use the approved `0.3.0` training reset. Under that PRD's accepted soft-reset-through-spike convention and mean-rate squared-error objective, the candidate one-layer reverse recurrence is:
 
 ```text
 rates = sum_t S[t] / T
@@ -237,7 +237,7 @@ q[t] = (rates - y) / (N_out * T) + R.T @ delta_I[t+1]
 delta_I[t] = g[t] * q[t] + (1 - theta * g[t]) * beta * delta_I[t+1]
 ```
 
-Here `y` is the explicit target rate vector, and `t` runs backwards from `T-1` to zero. This spells out the two future paths: feedback through spikes and membrane persistence through the differentiated soft reset. The formulas for `dL/dR` and `dL/dW` above then accumulate current adjoints. This is a candidate extension of the 0.3 mathematics, not approval of its pending surrogate, loss, or reset design.
+Here `y` is the explicit target rate vector, and `t` runs backwards from `T-1` to zero. This spells out the two future paths: feedback through spikes and membrane persistence through the differentiated soft reset. The formulas for `dL/dR` and `dL/dW` above then accumulate current adjoints. This is a proposed extension of the accepted `0.3.0` mathematics; the recurrent extension still requires separate approval.
 
 The [complete recurrent walkthrough](../worked-recurrence-0.4.0.md) supplies the hand-unrolled forward, loss, surrogate factors, current adjoints, per-step feedback-weight contributions, summed gradients, applied update, and final inference now. SPL04-002 must review it against the final accepted `0.3.0` symbols and conventions before numerical work. If those conventions change, update both affected mathematical contracts and every dependent calculation before coding. The fixture must retain a nonzero feedback-weight gradient and a downstream temporal contribution that would disappear if feedback were detached.
 

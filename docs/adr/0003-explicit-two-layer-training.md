@@ -11,7 +11,7 @@ ordered task requests. [SPL03-012](../plans/SPL03-012.md) and
 approval paragraph above records the earlier EP03-01 boundary. EP03-04's
 [teaching inventory](../plans/SPL03-030.md) and
 [regressions](../plans/SPL03-031.md) now verify this unchanged decision.
-[Release closure](../plans/SPL03-032.md) remains pending authorization and gate evidence.
+[Release completion](../plans/SPL03-032.md#release-completion) was approved by the maintainer on 2026-10-17 after the release gates passed. EP03-04 and all `0.3.0` acceptance criteria are complete; `0.3.0` is not tagged or published, and neither action is authorized.
 
 ## Date
 
@@ -19,7 +19,7 @@ approval paragraph above records the earlier EP03-01 boundary. EP03-04's
 
 ## ADR Dependencies
 
-Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. [SPL03-003](../plans/SPL03-003.md) freezes the interfaces after this mathematical decision. EP03-01/02/03 and SPL03-030/031 are complete; SPL03-032 records remaining release gates.
+Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. [SPL03-003](../plans/SPL03-003.md) freezes the interfaces after this mathematical decision. EP03-01/02/03/04 and SPL03-030/031/032 are complete; SPL03-032 records the release gates and maintainer completion approval.
 
 ## Context
 
@@ -112,6 +112,6 @@ No batching, recurrence, trainable thresholds/leaks/initial states, global RNG, 
 
 ## Migration and validation
 
-The accepted decision is synchronized into the normative math and architecture, and SPL03-003's interface freeze completes EP03-01. Implement SPL03-010 onward against those contracts. Acceptance establishes implementation readiness, not evidence that training, CLI flows, or trained-model persistence have been implemented.
+The accepted decision is synchronized into the normative math and architecture, and SPL03-003's interface freeze completes EP03-01. SPL03-010 onward implemented those contracts. The original ADR acceptance established implementation readiness only; subsequent implementation and [release-completion evidence](../plans/SPL03-032.md#release-completion) establish delivered training, CLI flows, and trained-model persistence.
 
 Link EV03-01 through EV03-04, EV03-06, and EV03-07 to independent arithmetic, boundary/error/ownership checks, actual installed examples and CLI execution, lossless model reload in a fresh process, canonical verification, and maintainer completion. Preserve all legacy regression evidence. Release authorization, tagging, and publication remain separate from this mathematical decision.

@@ -4,7 +4,7 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 
 ## [Unreleased]
 
-## 0.3.0 - Candidate, not released
+## 0.3.0 - Complete 2026-10-17; not tagged or published
 
 ### Added
 
@@ -26,7 +26,8 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 - Recorded maintainer confirmation that `0.2.0` is complete and approval of the `0.3.0` mathematical directions and reviewed teaching fixtures on 2026-10-12.
 - Completed EP03-01 readiness on 2026-10-13: baseline/evidence map, accepted ADR-0003, normative training mathematics and approved float64 tolerances, synchronized architecture, and frozen Python/CLI/TOML/diagnostic/model contracts. The conditional numerical implementation authorization became effective after that gate.
 - Corrected architecture documentation to preserve legacy result JSON without a required schema-version field. The readiness work itself changed no production code, package version, or existing artifact format.
-- Linked the `0.3.0` teaching/regression and release evidence ledger. The maintainer authorized `0.3.0` candidate metadata and format-only repairs to eight review notes. Local verification remains distinct from current platform CI and final maintainer completion; no release, tag, push, or publication is claimed.
+- Linked the `0.3.0` teaching/regression and release evidence ledger. The maintainer authorized `0.3.0` candidate metadata and format-only repairs to eight review notes; the ledger preserves the initial failures and subsequent successful local gate separately.
+- Completed EP03-04, SPL03-032, EV03-07, and all `0.3.0` acceptance criteria with maintainer approval on 2026-10-17. [CI run 39010266228](https://github.com/lpborsos/spikelab-snn/actions/runs/39010266228) passed on SHA `65095da200aa4366217549858950a27ed8924cb0`, including Ubuntu Python 3.11/3.12, Windows Python 3.12, optional snnTorch, dependency audit, and candidate distributions. See the [release-completion record](docs/plans/SPL03-032.md#release-completion). `0.3.0` is complete; not tagged or published. Tagging and publication are not authorized.
 
 ## [0.2.0] - Unreleased
 
