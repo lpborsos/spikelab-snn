@@ -271,7 +271,7 @@ Core numerical modules may depend on NumPy, public numerical types, and validati
 
 ## 9. Ordered implementation tasks
 
-EP03-01 and EP03-02 are complete. The numerical implementation followed SPL03-010, then SPL03-011, then SPL03-012; their linked plans record focused tests, direct forward/proposal/applied-learning smoke results, and the local repository gate. Remaining delivery starts with SPL03-020, then SPL03-021. Dependencies denote completion evidence, not merely an existing file; this status does not mark EP03-03/04 or the release complete.
+EP03-01, EP03-02, and EP03-03 are complete. Numerical implementation followed SPL03-010, SPL03-011, SPL03-012; frozen inference delivery followed SPL03-020, then SPL03-021. Their linked plans record focused tests, direct numerical/CLI/reload smoke evidence, and the local repository gate. Remaining delivery starts with SPL03-030. Dependencies denote completion evidence, not merely an existing file; this status does not mark EP03-04 or the release complete.
 
 ### EP03-01: Mathematical readiness
 
@@ -302,6 +302,13 @@ remains pending.
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SPL03-020 | Implement trained-model save/load in `serialization.py` using the approved distinct schema.                                                        | SPL03-010, SPL03-012. | Lossless round trip preserves both matrices and inference settings; a fresh process reproduces both layers' traces. Malformed arrays/metadata/schema and overwrite conflicts fail explicitly. Existing result artifacts still load unchanged.                                                                                                                       |
 | SPL03-021 | Add the minimal training and frozen inference TOML/CLI flows in `config.py`, `configured.py`, and `cli.py`; keep numerical work in core functions. | SPL03-012, SPL03-020. | Python and CLI runs of the same approved config produce equivalent numerical results. Walkthrough mode does not apply updates; applied mode performs exactly the stated count; inference needs no target and never trains. Bad fields, shapes, and modes use documented errors/exit codes without committed artifacts. Legacy command/config behavior is unchanged. |
+
+Completion evidence: [SPL03-020](../plans/SPL03-020.md) and
+[SPL03-021](../plans/SPL03-021.md). Both tasks are complete: strict inference-only
+model persistence, explicit walkthrough/apply TOML/CLI, versioned diagnostics,
+separate training evidence, and fresh-process same-weights inference are
+implemented. Legacy formats and package version remain unchanged. EP03-04 still
+owns the executable teaching inventory and final release evidence/authorization.
 
 ### EP03-04: Teaching and release evidence
 

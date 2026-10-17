@@ -4,10 +4,12 @@
 
 Accepted on 2026-10-13. The maintainer selected option A: approve this ADR's concrete numerical tolerances and authorize numerical implementation conditional on completing EP03-01. The mathematical directions and supplied teaching fixtures were already approved on 2026-10-12 in [SPL03-001](../plans/SPL03-001.md). [SPL03-002](../plans/SPL03-002.md) records the decision and synchronization; SPL03-003 freezes the interfaces. This work stops at EP03-01 and does not itself execute EP03-02, release, tagging, or publication.
 
-Subsequent implementation: EP03-02 implements this unchanged numerical decision
-under the maintainer's next task request. [SPL03-012](../plans/SPL03-012.md)
-links the ordered implementation and verification. The approval paragraph above
-records the earlier EP03-01 boundary; CLI/model delivery and release remain pending.
+Subsequent implementation: EP03-02 implements this unchanged numerical decision;
+EP03-03 adds configuration, CLI, and model persistence under the maintainer's
+ordered task requests. [SPL03-012](../plans/SPL03-012.md) and
+[SPL03-021](../plans/SPL03-021.md) link implementation and verification. The
+approval paragraph above records the earlier EP03-01 boundary; teaching/release
+completion remains pending.
 
 ## Date
 
@@ -15,7 +17,7 @@ records the earlier EP03-01 boundary; CLI/model delivery and release remain pend
 
 ## ADR Dependencies
 
-Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. [SPL03-003](../plans/SPL03-003.md) freezes the interfaces after this mathematical decision. EP03-01 and EP03-02 are complete; application/persistence delivery follows in EP03-03.
+Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. [SPL03-003](../plans/SPL03-003.md) freezes the interfaces after this mathematical decision. EP03-01, EP03-02, and EP03-03 are complete; teaching/release evidence follows in EP03-04.
 
 ## Context
 

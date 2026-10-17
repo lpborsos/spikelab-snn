@@ -1,6 +1,6 @@
 # SpikeLab SNN Architecture
 
-**Status:** Authoritative for implemented `v0.2.0`, unreleased EP03-02 numerical components, and approved remaining `v0.3.0` boundaries\
+**Status:** Authoritative for implemented `v0.2.0`, unreleased EP03-02/03 components, and remaining `v0.3.0` teaching/release boundaries\
 **Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/project-management/PRD-0.3.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`, `docs/adr/0003-explicit-two-layer-training.md`
 
 ## Architectural goals
@@ -11,13 +11,13 @@
 - Separate pure numerical behavior from file, CLI, and plotting concerns.
 - Avoid plugin systems, framework abstractions, batching, and training infrastructure in the MVP.
 
-The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture covers implemented `0.2.0` behavior and the unreleased EP03-02 numerical core. Remaining `0.3.0` application/persistence work and `0.4.0` extensions are not existing components.
+The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture covers implemented `0.2.0` behavior and the unreleased EP03-02/03 numerical, application, and persistence paths. Remaining `0.3.0` teaching/release work and `0.4.0` extensions are not completed components.
 
 Future learning code must keep forward state evolution, backward calculations or local plasticity, and parameter updates separately inspectable. Training and inference share forward equations. A frozen walkthrough calculates a proposed update without changing caller-owned weights; applying an update returns new parameter values. Keep numerical work independent of CLI, persistence, and display. NumPy operations and explicit derivatives remain the core, not framework autograd or a general-purpose training engine.
 
 Use the smallest multilayer network and temporal unrolling that demonstrate both gradient paths in `0.3.0`. Add one-step delayed feedback in `0.4.0` without a general graph scheduler. Teach adaptive thresholds and refractory periods separately from basic gradient examples; do not require every learning rule to combine with every neuron extension. New module boundaries and equations require the release's design gate before implementation.
 
-Accepted [ADR-0003](adr/0003-explicit-two-layer-training.md) authorizes the bounded training design and concrete tolerances. EP03-01 completed its readiness gate; [SPL03-010](plans/SPL03-010.md), [SPL03-011](plans/SPL03-011.md), and [SPL03-012](plans/SPL03-012.md) record numerical implementation and evidence. No CLI, trained-model persistence, or release completion is implied.
+Accepted [ADR-0003](adr/0003-explicit-two-layer-training.md) authorizes the bounded training design and concrete tolerances. EP03-01 completed readiness; [SPL03-010](plans/SPL03-010.md), [SPL03-011](plans/SPL03-011.md), and [SPL03-012](plans/SPL03-012.md) record numerical implementation. [SPL03-020](plans/SPL03-020.md) and [SPL03-021](plans/SPL03-021.md) record model and CLI delivery. No release completion is implied.
 
 The intended endpoint is `0.4.0`. Reuse by future projects means understandable equations, explicit state/parameter contracts, and reproducible inference with learned weights, not adapters or speculative abstractions for nanoSpikeGPT, cyberspike, or deferred `0.5.0` work.
 
@@ -34,8 +34,11 @@ EP03-02 implements `TwoLayerNetwork`, `TwoLayerResult`, `simulate_two_layer`,
 `apply_sgd`. The private `configured._run_training` generator yields one
 `_TrainingUpdate` per applied step followed by `_TrainingComplete`, holding no
 unbounded history. Input/target snapshots survive caller mutation between
-records; a late failure emits no completion. Training/inference config parsers,
-CLI translation, and model persistence remain EP03-03 responsibilities.
+records; a late failure emits no completion. EP03-03 adds strict owned
+`TrainingConfig`/`InferenceConfig` parsers, application report translation,
+`train`/`infer` CLI commands, and inference-only `save_model`/`load_model`.
+Application adapters reuse the numerical operations; they contain no learning
+equations. Model output allocation follows successful final forward calculation.
 
 ## System context
 
@@ -92,7 +95,7 @@ src/spikelab_snn/
 ├── simulation.py        # timestep orchestration and immutable trace creation
 ├── training.py          # rate loss, explicit BPTT diagnostics, proposal and pure SGD
 ├── decoding.py          # spike-count, first-spike, and parameter summaries
-├── serialization.py     # JSON metadata and NPZ trace persistence
+├── serialization.py     # separate JSON/NPZ result and trained-model persistence
 └── visualization.py     # optional Matplotlib adapters
 ```
 
@@ -174,6 +177,16 @@ The on-disk contract is:
 | `*.csv`        | Optional convenience export   | Selected two-dimensional traces rendered as comma-separated values. CSV is not used by `load_result`.                                                                                  |
 
 `load_result` requires matching `summary.json` and `traces.npz` files, rejects missing or unknown trace arrays, checks metadata against the arrays, and loads NPZ with `allow_pickle=False`.
+
+Trained models instead use `model.json` and `parameters.npz` under the
+[distinct versioned schema](plans/SPL03-003.md#trained-model-schema-version-1).
+Eight float64 arrays preserve both matrices and fixed settings losslessly.
+Metadata declares dimensions, conventions, schema, and actual package version.
+Loading rejects unknown/duplicate keys and arrays, unsupported schemas,
+nonfinite values, and dtype/shape/domain disagreement before returning owned
+parameters. It never reads provenance or performs training. The CLI separately
+writes normalized `training-evidence.json`; Python model saving requires no
+training inputs. The two-file write has no crash-atomic guarantee.
 
 ### Visualization
 

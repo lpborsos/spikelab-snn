@@ -2,7 +2,7 @@
 
 SpikeLab SNN `v0.2.0` is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
 
-The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. Unreleased EP03-02 implements the bounded two-layer numerical core described below. Remaining [0.3.0](project-management/PRD-0.3.0.md) application/persistence delivery and [0.4.0](project-management/PRD-0.4.0.md) extensions remain pending.
+The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. Unreleased EP03-02/03 implement the bounded two-layer numerical core, strict training/inference TOML/CLI, and lossless model persistence. The [0.3.0](project-management/PRD-0.3.0.md) teaching inventory/release work and [0.4.0](project-management/PRD-0.4.0.md) extensions remain pending.
 
 Even after the intended `0.4.0` endpoint, toy learning results will not establish generalization to real data, biological fidelity, or readiness for language modeling or network intrusion detection. Future nanoSpikeGPT and cyberspike would need their own architectures, datasets, validation, scale, and security work. The deferred `0.5.0` ideas are not necessary for this simulator's completion.
 
@@ -17,7 +17,7 @@ Even after the intended `0.4.0` endpoint, toy learning results will not establis
 
 ## Excluded capabilities
 
-- **Only the approved teaching learning rule.** Two-layer soft-reset LIF, one backward-only surrogate, hard-rate half-squared loss, full BPTT, and plain SGD are implemented. No hard-reset training, learnable neuron settings, optimizer family, local plasticity, or autograd integration. Training CLI/TOML and trained-model persistence remain pending.
+- **Only the approved teaching learning rule.** Two-layer soft-reset LIF, one backward-only surrogate, hard-rate half-squared loss, full BPTT, and plain SGD are implemented. No hard-reset training, learnable neuron settings, optimizer family, local plasticity, or autograd integration. Training TOML accepts only direct Boolean input; saved models support inference, not optimizer resumption. Model/evidence writes are not a crash-atomic transaction. Consumers must require successful exit and a terminal report, not merely earlier update records or existing files.
 - **No calibrated biological membrane units.** Encoder timestamps, periods, intervals, and rates use explicit ms/Hz where required. Threshold, membrane, current, and `beta` remain the original dimensionless per-step model; supplying `timestep_ms` does not interpret volts, amperes, or a physical neuron time constant.
 - **No hardware energy measurement.** Runtime benchmarks measure wall-clock execution on a host CPU. They do not measure joules, power draw, neuromorphic-hardware efficiency, or energy savings relative to another model.
 - **No general-purpose framework claim.** SpikeLab SNN provides offline independent dataset execution, not live sensor processing, continuous streaming state, training pipelines, deployment adapters, or a plugin ecosystem.

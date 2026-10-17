@@ -44,6 +44,26 @@ inventory, CLI, saved-model reload, remote CI, or `0.3.0` release evidence.
 Use `.venv/bin/pytest tests/test_two_layer.py tests/test_training.py tests/test_training_run.py -q`
 for the focused numerical gate.
 
+### EP03-03 application and model evidence
+
+[SPL03-020](plans/SPL03-020.md) and [SPL03-021](plans/SPL03-021.md) record the
+ordered persistence and CLI implementation, focused checks, direct CLI smoke,
+and repository gate. `tests/test_model_serialization.py` verifies lossless
+settings, malformed artifacts, overwrite policy, and fresh-process forward
+equivalence. `tests/test_training_config.py` covers strict schemas and ownership;
+`tests/test_training_cli.py` exercises real subprocess modes, complete diagnostic
+records, approved arithmetic, evidence output, reload, and failure statuses.
+
+The direct CLI smoke observes losses `1/2, 2/9, 0`, trained matrices
+`[[1.128264184457218]]` and `[[1.0834365477652739]]`, and final output `111`.
+Separate-process inference matches all ten forward arrays exactly. Walkthrough
+reports zero applied updates. These contribute EP03-03 evidence to EV03-04/06;
+they do not complete EP03-04's teaching inventory, release ledger, or remote CI.
+
+```bash
+.venv/bin/pytest tests/test_core.py tests/test_model_serialization.py tests/test_training_config.py tests/test_training_cli.py -q
+```
+
 ## Golden handwritten example
 
 The reciprocal-latency golden case uses two input values, two output neurons, and six timesteps.

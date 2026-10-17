@@ -143,3 +143,9 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 
 **Reproducibility metadata**
 : Configuration, seed, package version, array shapes, and related values recorded with a serialized result so the run can be interpreted and attempted again.
+
+**Trained-model artifact**
+: The separate `model.json` and `parameters.npz` pair containing both learned matrices and fixed inference settings. It is neither a simulation trace nor an optimizer checkpoint; inference loading needs no target or training state.
+
+**Training evidence**
+: `training-evidence.json`, written by successful `train --output` runs. It records the effective original configuration, environment, update count, and initial/final objective separately from model parameters. Loading a model never reads it.

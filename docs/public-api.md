@@ -2,7 +2,7 @@
 
 This page gives one minimal use of each supported Python API. Imports from names beginning with an underscore are internal. The CLI module is documented through `spikelab-snn --help`; its parser helpers are not library APIs.
 
-Examples cover implemented `0.2.0` behavior and the unreleased EP03-02 two-layer numerical core. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these numerical interfaces plus still-pending CLI/TOML and trained-model persistence. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Package version remains `0.2.0` until the separately authorized release task.
+Examples cover implemented `0.2.0` behavior and the unreleased EP03-02/03 two-layer numerical, configuration, CLI, and model-persistence paths. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these interfaces. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Package version remains `0.2.0` until the separately authorized release task.
 
 ## Package metadata
 
@@ -46,6 +46,19 @@ Arrays are owned, C-contiguous, read-only snapshots. Each sequence starts from
 the network's fixed initial membranes. Invalid shapes raise `ShapeError`;
 invalid supplied values or unsupported reset modes raise `ConfigurationError`;
 non-finite computed currents or membranes raise `SimulationError`.
+
+### Trained-model persistence
+
+`serialization.save_model(network, directory, force=False)` writes `model.json`
+and lossless `parameters.npz`, returning `ModelPaths.metadata` and `.parameters`.
+`serialization.load_model(directory)` returns an owned `TwoLayerNetwork` without
+reading training evidence, targets, or learning settings. Run `simulate_two_layer`
+with the loaded network and the same input to reproduce both layers' traces.
+The [schema](plans/SPL03-003.md#trained-model-schema-version-1) strictly validates
+eight float64 arrays and their metadata. Invalid or missing artifacts and
+overwrite conflicts raise `SerializationError`; direct overwrite requires
+`force=True`. I/O failure can leave incomplete files; no crash-atomic pair is
+promised. Legacy `save_result`/`load_result` artifacts are unchanged.
 
 ### Loss, proposal, and explicit application
 
@@ -96,8 +109,91 @@ partial update. No operation consumes randomness.
 
 The internal fixed-count application loop validates a positive non-Boolean
 update count and streams update records plus a final report; it is not a public
-trainer API. No training CLI or model save/load operation is delivered by EP03-02.
+trainer API. EP03-03 exposes the separate configuration and CLI flows below.
 Hard-rate loss need not decrease for arbitrary networks or learning rates.
+
+## Training and frozen inference configuration
+
+`config.parse_training_config(mapping)` and `load_training_config(path)` return
+an owned `TrainingConfig`; `parse_inference_config(mapping)` and
+`load_inference_config(path)` return an owned `InferenceConfig`.
+Loaders read TOML. `TrainingConfig.as_dict()` returns the effective configuration
+with normalized vectors and explicit zero initial states. Configuration errors,
+including unknown/incompatible fields and bad numerical shapes, raise
+`ConfigurationError`; no numerical calculation is performed during parsing.
+
+Save this approved two-update fixture as `training.toml`:
+
+```toml
+[input]
+spikes = [[true], [true], [true]]
+
+[network.hidden]
+weights = [[0.8]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+
+[network.output]
+weights = [[0.8]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+
+[training]
+mode = "apply"
+target_rates = [1.0]
+learning_rate = 0.5
+updates = 2
+```
+
+Only `initial_membrane` may be omitted from each layer, selecting zeros.
+When supplied it must be a vector. Threshold and beta accept scalars or vectors;
+all numerical values must be finite real non-Booleans. Inputs must be Boolean,
+not integer 0/1. No encoder, clock, dataset, batch, or CLI weight overrides are
+accepted. Dimensions come from the arrays, not separate configuration fields.
+
+```bash
+python -m spikelab_snn train --config training.toml --output artifacts/model --json
+```
+
+This performs exactly two applied updates, reporting losses `1/2 -> 2/9 -> 0`
+and output spike trains `000 -> 001 -> 111`. Each iteration starts from the fixed
+initial membranes. Every update includes original/proposed/applied matrices and
+all forward/backward diagnostics. `--output` is optional; it saves the last
+iterate to a unique `<epoch_ns>-model` sibling only after successful calculation.
+Use the terminal record's `model_directory`, not the requested path.
+For a proposal without learning, change `mode` to `"walkthrough"` and remove
+`updates`; omit `--output`. Walkthrough reports `applied=false` and zero completed
+updates. It does not save or apply a proposal.
+
+Save the inference-only configuration as `input.toml`:
+
+```toml
+[input]
+spikes = [[true], [true], [true]]
+```
+
+```bash
+python -m spikelab_snn infer --model artifacts/ACTUAL-RUN-DIRECTORY --config input.toml --json
+```
+
+Replace the model path with the emitted `model_directory`. Inference reads only
+model parameters and Boolean input; it never reads targets, learning settings,
+or training evidence. All initial settings come from the saved model.
+The equivalent `spikelab-snn train` and `spikelab-snn infer` commands work.
+Omit `--json` for layer/field and time/index tables.
+
+JSON output uses the [versioned diagnostic schema](plans/SPL03-003.md#versioned-json-diagnostic-records):
+one walkthrough or inference record, or exactly the requested ordered update
+records followed by `complete`. Require both successful exit and the terminal
+record; a late failure can leave earlier update records on stdout. No complete
+record is emitted on failure. Model output includes `training-evidence.json`
+with effective original configuration, environment, count, and initial/final
+objective; this is provenance, not a resumable checkpoint. An I/O failure may
+leave incomplete artifacts and returns status 4, without claiming rollback.
+Configuration/usage errors return 2; numerical errors and a valid inference
+input/model width mismatch return 3. Malformed models return 4.
 
 ## Encoding
 

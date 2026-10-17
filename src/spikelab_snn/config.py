@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import os
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import KW_ONLY, MISSING, dataclass, field, fields
 from enum import StrEnum
 from numbers import Integral
 from pathlib import Path
-from typing import TypeAlias, TypeVar
+from typing import Literal, TypeAlias, TypeVar
 
 import numpy as np
 
@@ -17,7 +17,7 @@ from spikelab_snn.encoding._common import physical_window, positive_float
 from spikelab_snn.encoding.latency import NonPositivePolicy, OutOfRangePolicy, ZeroPolicy
 from spikelab_snn.encoding.phase import PhaseZeroPolicy
 from spikelab_snn.exceptions import ConfigurationError, SpikeLabSNNError
-from spikelab_snn.network import DenseLIFNetwork
+from spikelab_snn.network import DenseLIFNetwork, TwoLayerNetwork
 from spikelab_snn.types import NDArrayFloat, SpikeArray, SpikeEvent
 from spikelab_snn.validation import (
     as_float_array,
@@ -436,6 +436,202 @@ class SimulationConfig:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class InferenceConfig:
+    """Owned direct Boolean input, independent of the model's input width."""
+
+    input_spikes: SpikeArray
+
+    def __post_init__(self) -> None:
+        spikes = _with_field_context("input.spikes", as_spike_array, self.input_spikes, ndim=2)
+        _with_field_context("input.spikes", validate_timesteps, spikes.shape[0])
+        if spikes.shape[1] == 0:
+            raise ConfigurationError("input.spikes must have a nonempty feature dimension")
+        spikes.flags.writeable = False
+        object.__setattr__(self, "input_spikes", spikes)
+
+
+@dataclass(frozen=True, slots=True)
+class TrainingConfig:
+    """Validated fixed input and settings for explicit two-layer training."""
+
+    network: TwoLayerNetwork
+    input_spikes: SpikeArray
+    target_rates: NDArrayFloat
+    learning_rate: float
+    mode: Literal["walkthrough", "apply"]
+    updates: int | None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.network, TwoLayerNetwork):
+            raise ConfigurationError("network must be a TwoLayerNetwork")
+        spikes = InferenceConfig(self.input_spikes).input_spikes
+        _with_field_context(
+            "input.spikes",
+            validate_shape,
+            spikes,
+            (None, self.network.hidden.weights.shape[1]),
+            name="input.spikes",
+        )
+        targets = _with_field_context(
+            "training.target_rates",
+            _numeric_array,
+            self.target_rates,
+            name="target_rates",
+            ndim=1,
+        )
+        _with_field_context(
+            "training.target_rates",
+            validate_shape,
+            targets,
+            (self.network.output.weights.shape[0],),
+            name="target_rates",
+        )
+        if np.any((targets < 0) | (targets > 1)):
+            raise ConfigurationError("training.target_rates must lie in [0, 1]")
+        rate = _with_field_context(
+            "training.learning_rate",
+            _numeric_array,
+            self.learning_rate,
+            name="learning_rate",
+            ndim=0,
+        )
+        if float(rate) <= 0:
+            raise ConfigurationError("training.learning_rate must be positive")
+        if not isinstance(self.mode, str) or self.mode not in ("walkthrough", "apply"):
+            raise ConfigurationError("training.mode must be walkthrough or apply")
+        if self.mode == "walkthrough":
+            if self.updates is not None:
+                raise ConfigurationError("training.updates is forbidden for walkthrough")
+        else:
+            updates = _with_field_context(
+                "training.updates", validate_timesteps, self.updates, name="updates"
+            )
+            object.__setattr__(self, "updates", updates)
+        targets.flags.writeable = False
+        object.__setattr__(self, "input_spikes", spikes)
+        object.__setattr__(self, "target_rates", targets)
+        object.__setattr__(self, "learning_rate", float(rate))
+
+    def as_dict(self) -> dict[str, object]:
+        """Return replayable effective TOML fields with normalized vectors."""
+        training: dict[str, object] = {
+            "mode": self.mode,
+            "target_rates": self.target_rates.tolist(),
+            "learning_rate": self.learning_rate,
+        }
+        if self.mode == "apply":
+            training["updates"] = self.updates
+        return {
+            "input": {"spikes": self.input_spikes.tolist()},
+            "network": {
+                name: {
+                    "weights": layer.weights.tolist(),
+                    "threshold": layer.threshold.tolist(),
+                    "beta": layer.beta.tolist(),
+                    "reset_mode": layer.reset_mode.value,
+                    "initial_membrane": layer.initial_membrane.tolist(),
+                }
+                for name, layer in (
+                    ("hidden", self.network.hidden),
+                    ("output", self.network.output),
+                )
+            },
+            "training": training,
+        }
+
+
+def _strict_table(value: object, *, name: str, allowed: set[str]) -> dict[str, object]:
+    if not isinstance(value, Mapping) or any(not isinstance(key, str) for key in value):
+        raise ConfigurationError(f"field '{name}' must be a table with string keys")
+    table = dict(value)
+    _reject_unknown(table, allowed, name)
+    return table
+
+
+def _training_layer(value: object, *, name: str) -> DenseLIFNetwork:
+    table = _strict_table(
+        value,
+        name=name,
+        allowed={"weights", "threshold", "beta", "reset_mode", "initial_membrane"},
+    )
+    parameters: dict[str, object] = {}
+    for key in ("weights", "threshold", "beta"):
+        raw = _required(table, key, name)
+        ndim = 2 if key == "weights" else (0 if np.isscalar(raw) else 1)
+        parameters[key] = _with_field_context(
+            f"{name}.{key}", _numeric_array, raw, name=key, ndim=ndim
+        )
+    reset = _required(table, "reset_mode", name)
+    if not isinstance(reset, str) or reset != "soft":
+        raise ConfigurationError(f"{name}.reset_mode must be soft")
+    parameters["reset_mode"] = reset
+    if "initial_membrane" in table:
+        parameters["initial_membrane"] = _with_field_context(
+            f"{name}.initial_membrane",
+            _numeric_array,
+            table["initial_membrane"],
+            name="initial_membrane",
+            ndim=1,
+        )
+    else:
+        parameters["initial_membrane"] = 0.0
+    return _with_field_context(name, DenseLIFNetwork, **parameters)
+
+
+def parse_inference_config(data: Mapping[str, object]) -> InferenceConfig:
+    """Parse only the strict direct-input inference schema."""
+    root = _strict_table(data, name="root", allowed={"input"})
+    table = _strict_table(_required(root, "input", "root"), name="input", allowed={"spikes"})
+    return _with_field_context("input", InferenceConfig, _required(table, "spikes", "input"))
+
+
+def parse_training_config(data: Mapping[str, object]) -> TrainingConfig:
+    """Validate all training fields without performing forward or backward work."""
+    root = _strict_table(data, name="root", allowed={"input", "network", "training"})
+    spikes = parse_inference_config({"input": _required(root, "input", "root")}).input_spikes
+    layers = _strict_table(
+        _required(root, "network", "root"), name="network", allowed={"hidden", "output"}
+    )
+    network = _with_field_context(
+        "network",
+        TwoLayerNetwork,
+        _training_layer(_required(layers, "hidden", "network"), name="network.hidden"),
+        _training_layer(_required(layers, "output", "network"), name="network.output"),
+    )
+    training = _strict_table(
+        _required(root, "training", "root"),
+        name="training",
+        allowed={"mode", "target_rates", "learning_rate", "updates"},
+    )
+    mode = _required(training, "mode", "training")
+    if not isinstance(mode, str) or mode not in ("walkthrough", "apply"):
+        raise ConfigurationError("training.mode must be walkthrough or apply")
+    if mode == "walkthrough" and "updates" in training:
+        raise ConfigurationError("training.updates is forbidden for walkthrough")
+    updates = _required(training, "updates", "training") if mode == "apply" else None
+    return _with_field_context(
+        "training",
+        TrainingConfig,
+        network,
+        spikes,
+        _required(training, "target_rates", "training"),
+        _required(training, "learning_rate", "training"),
+        mode,
+        updates,
+    )
+
+
+def load_training_config(path: str | os.PathLike[str]) -> TrainingConfig:
+    """Read strict training TOML with source-path error context."""
+    return _with_field_context(str(path), parse_training_config, read_config(path))
+
+
+def load_inference_config(path: str | os.PathLike[str]) -> InferenceConfig:
+    """Read strict inference TOML with source-path error context."""
+    return _with_field_context(str(path), parse_inference_config, read_config(path))
+
+
 def validate_encoding_input(
     encoder: EncoderConfig, input_config: InputConfig, settings: SimulationSettings
 ) -> int:
@@ -566,7 +762,7 @@ def read_config(path: str | os.PathLike[str]) -> dict[str, object]:
     try:
         with source.open("rb") as config_file:
             return tomllib.load(config_file)
-    except tomllib.TOMLDecodeError as error:
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise ConfigurationError(f"{source}: invalid TOML: {error}") from error
     except OSError as error:
         raise ConfigurationError(f"{source}: unable to read configuration: {error}") from error
@@ -793,6 +989,7 @@ __all__ = [
     "DirectEncoderConfig",
     "EncoderConfig",
     "EncoderType",
+    "InferenceConfig",
     "InputConfig",
     "LinearLatencyEncoderConfig",
     "OutputConfig",
@@ -805,14 +1002,19 @@ __all__ = [
     "ReciprocalLatencyEncoderConfig",
     "SimulationConfig",
     "SimulationSettings",
+    "TrainingConfig",
     "encoder_seed",
     "encoder_to_dict",
     "input_metadata",
     "load_config",
+    "load_inference_config",
+    "load_training_config",
     "parse_config",
     "parse_encoder",
+    "parse_inference_config",
     "parse_input",
     "parse_settings",
+    "parse_training_config",
     "read_config",
     "validate_encoding_input",
 ]

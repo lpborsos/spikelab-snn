@@ -1,6 +1,6 @@
 # SpikeLab SNN Mathematical Specification
 
-**Status:** Normative for implemented `v0.2.0` and the unreleased EP03-02 two-layer numerical core; `v0.3.0` application/persistence delivery remains pending\
+**Status:** Normative for implemented `v0.2.0` and the unreleased EP03-02/03 numerical and application paths; `v0.3.0` teaching/release work remains pending\
 **Sources:** [Original PRD](project-management/PRD.md), Section 10; [0.2.0 PRD](project-management/PRD-0.2.0.md), Sections 10 and 11; [ADR-0002](adr/0002-encoding-inputs-and-clock.md); [ADR-0003](adr/0003-explicit-two-layer-training.md).
 
 Code, tests, examples, and documentation must follow this specification. Changing an equation, comparison operator, indexing rule, array orientation, dtype convention, or update order requires maintainer approval and an ADR.
@@ -9,7 +9,7 @@ Code, tests, examples, and documentation must follow this specification. Changin
 
 The guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. Each new rule must name its variables, shapes, units or step-based interpretation, initial conditions, operation order, and boundary conventions, and include a short worked calculation with intermediate values.
 
-The existing `0.2.0` equations remain unchanged. The `0.3.0` directions and reviewed fixtures were approved on 2026-10-12; the concrete tolerances and conditional numerical implementation authorization were approved on 2026-10-13 in [ADR-0003](adr/0003-explicit-two-layer-training.md). The training section below is normative for implementation, not a claim of existing package capability. All EP03-01 readiness contracts must be complete before numerical implementation. The [0.4.0 extension PRD](project-management/PRD-0.4.0.md) still contains proposed choices requiring its own approval.
+The existing `0.2.0` equations remain unchanged. The `0.3.0` directions and reviewed fixtures were approved on 2026-10-12; the concrete tolerances and conditional numerical implementation authorization were approved on 2026-10-13 in [ADR-0003](adr/0003-explicit-two-layer-training.md). EP03-01 completed readiness; EP03-02 implements the training section below and EP03-03 exposes it through configuration, CLI, and inference-only model persistence without new equations. The [0.4.0 extension PRD](project-management/PRD-0.4.0.md) still contains proposed choices requiring its own approval.
 
 Learning specifications must distinguish hard-spike forward behavior from a substituted backward derivative; define the loss, reset differentiation, inter-layer timing, temporal boundary conditions, and parameter update order. A surrogate gradient is not claimed to be the exact derivative of the discontinuous forward model. Local plasticity specifications must define event pairing, ties, reward timing, and whether updates are accumulated or applied during a run. Recurrence must identify its feedback delay and gradient paths.
 
@@ -319,7 +319,7 @@ Each record starts from its own first sample/event origin and the configured ini
 
 ## Version 0.3.0 two-layer supervised training
 
-This section is approved under ADR-0003 and implemented by EP03-02's Python numerical operations. It does not claim completed `0.3.0` CLI or model persistence. Exactly two matrices learn: `W1` with shape `(H,E)` and `W2` with shape `(O,H)`. Dimensions and `T` are positive non-Boolean integers. Input `X` has strict Boolean shape `(T,E)`. Each layer's finite float64 thresholds, decay factors, and initial post-reset membrane have shape `(H,)` or `(O,)`; thresholds are positive and decay lies in `[0,1]`. Initial states default to zero and remain fixed. Weights are finite float64 and may be negative or zero. No batching, recurrence, biases, trainable neuron settings, or encoder gradients are defined.
+This section is approved under ADR-0003 and implemented by EP03-02's Python numerical operations, with EP03-03 configuration/CLI and model persistence. Exactly two matrices learn: `W1` with shape `(H,E)` and `W2` with shape `(O,H)`. Dimensions and `T` are positive non-Boolean integers. Input `X` has strict Boolean shape `(T,E)`. Each layer's finite float64 thresholds, decay factors, and initial post-reset membrane have shape `(H,)` or `(O,)`; thresholds are positive and decay lies in `[0,1]`. Initial states default to zero and remain fixed. Weights are finite float64 and may be negative or zero. No batching, recurrence, biases, trainable neuron settings, or encoder gradients are defined.
 
 ### Forward order and frozen inference
 

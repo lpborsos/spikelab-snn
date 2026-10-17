@@ -68,6 +68,12 @@ def test_float_array_rejects_non_finite_values(invalid: float) -> None:
         as_float_array([0.0, invalid], name="values", ndim=1)
 
 
+@pytest.mark.parametrize("invalid", [np.nan, np.inf, -np.inf])
+def test_float_array_rejects_non_finite_scalar(invalid: float) -> None:
+    with pytest.raises(ConfigurationError, match="finite"):
+        as_float_array(invalid, name="value", ndim=0)
+
+
 def test_float_array_wraps_conversion_error_with_cause() -> None:
     with pytest.raises(ConfigurationError, match=r"weights.*numeric") as error_info:
         as_float_array(["not-a-number"], name="weights")

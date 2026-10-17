@@ -8,7 +8,14 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 
 - Completed EP03-02 in order: validated owned two-layer soft-reset parameters and shared frozen forward traces; hard-rate loss and explicit full surrogate BPTT diagnostics; non-mutating SGD proposals, pure applied updates, and internal fixed-count orchestration.
 - Independent rational forward-sensitivity regressions cover both matrix gradients and every diagnostic; approved two-update learning changes output `000 -> 001 -> 111` with losses `1/2 -> 2/9 -> 0`.
-- Shape/domain/overflow diagnostics, immutable snapshots, fixed initial-state replay, and failure-without-completion checks for the new numerical path. CLI/TOML training and trained-model persistence remain pending; package version and legacy artifacts are unchanged.
+- Shape/domain/overflow diagnostics, immutable snapshots, fixed initial-state replay, and failure-without-completion checks for the new numerical path. Package version and legacy artifacts are unchanged.
+- EP03-03 model save/load with strict separate JSON/NPZ schema, lossless float64 parameters, explicit overwrite permission, and fresh-process trace equivalence.
+- Strict owned training/inference TOML configurations and `train`/`infer` commands. Explicit walkthrough versus fixed-count apply modes, full versioned JSONL diagnostics or layer/time tables, final model output, and separate normalized training evidence. Inference never needs targets or training state.
+
+### Fixed
+
+- Shared finite-array validation now rejects nonfinite zero-dimensional scalars before normalization; the new configuration tests exposed a zero-column `argwhere` result incorrectly classified as empty. No numerical equations changed.
+- Invalid UTF-8 TOML is reported as a configuration error rather than an unhandled decode exception.
 
 ### Changed
 
