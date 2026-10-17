@@ -1,6 +1,6 @@
 # SpikeLab SNN Architecture
 
-**Status:** Authoritative for implemented `v0.2.0` organization and approved `v0.3.0` implementation boundaries\
+**Status:** Authoritative for implemented `v0.2.0`, unreleased EP03-02 numerical components, and approved remaining `v0.3.0` boundaries\
 **Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/project-management/PRD-0.3.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`, `docs/adr/0003-explicit-two-layer-training.md`
 
 ## Architectural goals
@@ -11,13 +11,13 @@
 - Separate pure numerical behavior from file, CLI, and plotting concerns.
 - Avoid plugin systems, framework abstractions, batching, and training infrastructure in the MVP.
 
-The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture describes implemented `0.2.0` behavior; [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-management/PRD-0.4.0.md) are future requirements, not existing components.
+The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture covers implemented `0.2.0` behavior and the unreleased EP03-02 numerical core. Remaining `0.3.0` application/persistence work and `0.4.0` extensions are not existing components.
 
 Future learning code must keep forward state evolution, backward calculations or local plasticity, and parameter updates separately inspectable. Training and inference share forward equations. A frozen walkthrough calculates a proposed update without changing caller-owned weights; applying an update returns new parameter values. Keep numerical work independent of CLI, persistence, and display. NumPy operations and explicit derivatives remain the core, not framework autograd or a general-purpose training engine.
 
 Use the smallest multilayer network and temporal unrolling that demonstrate both gradient paths in `0.3.0`. Add one-step delayed feedback in `0.4.0` without a general graph scheduler. Teach adaptive thresholds and refractory periods separately from basic gradient examples; do not require every learning rule to combine with every neuron extension. New module boundaries and equations require the release's design gate before implementation.
 
-Accepted [ADR-0003](adr/0003-explicit-two-layer-training.md) authorizes the bounded `0.3.0` training design and concrete tolerances, conditional on completion of EP03-01. [SPL03-002](plans/SPL03-002.md) records the approval and normative synchronization. This does not change the implemented package map below or claim numerical implementation.
+Accepted [ADR-0003](adr/0003-explicit-two-layer-training.md) authorizes the bounded training design and concrete tolerances. EP03-01 completed its readiness gate; [SPL03-010](plans/SPL03-010.md), [SPL03-011](plans/SPL03-011.md), and [SPL03-012](plans/SPL03-012.md) record numerical implementation and evidence. No CLI, trained-model persistence, or release completion is implied.
 
 The intended endpoint is `0.4.0`. Reuse by future projects means understandable equations, explicit state/parameter contracts, and reproducible inference with learned weights, not adapters or speculative abstractions for nanoSpikeGPT, cyberspike, or deferred `0.5.0` work.
 
@@ -28,6 +28,14 @@ The new path composes exactly two dense projections and reuses the approved LIF 
 `config.py` parses separate training/inference configuration into validated objects. `configured.py` owns the fixed-count application loop and final forward report; no general trainer class or optimizer framework is introduced. `cli.py` only translates arguments/configuration and presents results. `serialization.py` owns a separate learned-model schema and never performs training or reconstructs weights from rounded display values. All new flows preserve existing single-layer commands, configuration, result arrays, errors, and artifacts.
 
 Forward, loss/gradient/proposal calculation, explicit update application, and learned-model persistence stay distinct. The [frozen SPL03-003 contract](plans/SPL03-003.md) selects a combined forward/backward proposal operation with no public cached-trace input, retaining an owned matching parameter snapshot in diagnostics. This prevents stale pairing without a mutable cache registry. Initial state resets between updates; only weights carry forward. The contract fixes exact signatures, result fields, failure ownership, and versioned schemas. No production files are introduced before their owning implementation tasks.
+
+EP03-02 implements `TwoLayerNetwork`, `TwoLayerResult`, `simulate_two_layer`,
+`RateLoss`, `LayerGradient`, `SGDProposal`, `rate_loss`, `propose_sgd`, and
+`apply_sgd`. The private `configured._run_training` generator yields one
+`_TrainingUpdate` per applied step followed by `_TrainingComplete`, holding no
+unbounded history. Input/target snapshots survive caller mutation between
+records; a late failure emits no completion. Training/inference config parsers,
+CLI translation, and model persistence remain EP03-03 responsibilities.
 
 ## System context
 
@@ -82,6 +90,7 @@ src/spikelab_snn/
 │   └── lif.py           # vectorized discrete LIF state transition
 ├── network.py           # dense projection and network composition
 ├── simulation.py        # timestep orchestration and immutable trace creation
+├── training.py          # rate loss, explicit BPTT diagnostics, proposal and pure SGD
 ├── decoding.py          # spike-count, first-spike, and parameter summaries
 ├── serialization.py     # JSON metadata and NPZ trace persistence
 └── visualization.py     # optional Matplotlib adapters

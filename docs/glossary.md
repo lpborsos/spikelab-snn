@@ -96,6 +96,23 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 **Single-spike-per-step assumption**
 : A neuron emits a boolean value at each timestep, so it cannot report multiple spikes during one step.
 
+## Two-layer learning
+
+**Surrogate derivative**
+: The backward-only substitute `1/(1+abs(U_pre-theta))**2`; it is not the derivative of the hard forward spike.
+
+**Full BPTT**
+: Backpropagation through every timestep of one sequence, including differentiated soft reset and the downstream layer. The initial membrane is constant and the terminal future adjoint is zero.
+
+**Proposal**
+: A matching forward/backward snapshot with candidate SGD matrices. `SGDProposal.applied` remains false; inspection changes no parameters.
+
+**Applied update**
+: `apply_sgd` returns a new network calculated from both original gradients. Subsequent inference uses it only when explicitly selected.
+
+**Hard-rate loss**
+: Mean half-squared error between each output's Boolean spike rate and its supplied target rate. A surrogate step need not decrease it.
+
 ## Decoding and model accounting
 
 **Spike-count decoding**
@@ -105,7 +122,7 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 : Finds each output neuron's earliest spike. The earliest neuron wins; the lowest index resolves a tie. No winner is reported when no output neuron spikes.
 
 **Parameter**
-: A fixed weight. Parameters are conceptually learnable even though `v0.2.0` provides no training.
+: A weight fixed during each forward/backward pass. Unreleased EP03-02 explicitly learns the two dense matrices; thresholds, decay, and initial state remain fixed.
 
 **Hyperparameter**
 : A configured model value that controls behavior but is not counted as a weight. SpikeLab SNN reports threshold and decay values in this category.

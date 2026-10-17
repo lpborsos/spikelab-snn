@@ -2,7 +2,7 @@
 
 SpikeLab SNN `v0.2.0` is an educational, inspectable simulator. Its outputs demonstrate the behavior defined in [`math-spec.md`](math-spec.md); they do not establish biological fidelity, hardware efficiency, or suitability for production machine-learning workloads.
 
-The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. The [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-management/PRD-0.4.0.md) PRDs plan small learning examples; the capability exclusions below describe current `0.2.0`, not a permanent prohibition on that approved future scope.
+The project-wide goal is the simplest explicit mathematical demonstration of SNN inference and learning, not a production training platform. Unreleased EP03-02 implements the bounded two-layer numerical core described below. Remaining [0.3.0](project-management/PRD-0.3.0.md) application/persistence delivery and [0.4.0](project-management/PRD-0.4.0.md) extensions remain pending.
 
 Even after the intended `0.4.0` endpoint, toy learning results will not establish generalization to real data, biological fidelity, or readiness for language modeling or network intrusion detection. Future nanoSpikeGPT and cyberspike would need their own architectures, datasets, validation, scale, and security work. The deferred `0.5.0` ideas are not necessary for this simulator's completion.
 
@@ -11,13 +11,13 @@ Even after the intended `0.4.0` endpoint, toy learning results will not establis
 - **Simplified discrete neuron model.** The only neuron model is a discrete leaky integrate-and-fire (LIF) update. It omits conductance dynamics, refractory periods, adaptive thresholds, stochastic membrane behavior, and other biological mechanisms.
 - **Fixed-step LIF.** Every simulation advances in integer timesteps. Physical encoders can generate continuous-time arrivals before binning, but the LIF simulator has no continuous-time solver, variable step size, or event-driven scheduler.
 - **At most one spike per neuron per timestep.** Spikes use a boolean array. A neuron can emit only `True` or `False` in one step, even when a soft reset leaves its membrane above threshold.
-- **Feedforward dense projection only.** The MVP has one dense input-to-output projection. It does not support recurrent connections, multiple layers, sparse connectivity, or delayed synapses.
+- **Bounded feedforward topology.** Legacy simulation has one projection; unreleased training has exactly two dense projections with same-timestep hidden propagation. There are no recurrent connections, arbitrary-depth graphs, sparse connectivity, or delayed synapses.
 - **Unbatched execution.** Spike trains have shape `(timesteps, features)`. There is no batch dimension.
-- **Fixed weights.** Weights are supplied before simulation and remain unchanged during a run.
+- **Fixed weights within each forward pass.** Explicit SGD returns new owned weights between runs; it never changes parameters during forward or backward execution.
 
 ## Excluded capabilities
 
-- **No training.** There is no gradient descent, surrogate-gradient learning, spike-timing-dependent plasticity, optimizer, loss function, or autograd integration.
+- **Only the approved teaching learning rule.** Two-layer soft-reset LIF, one backward-only surrogate, hard-rate half-squared loss, full BPTT, and plain SGD are implemented. No hard-reset training, learnable neuron settings, optimizer family, local plasticity, or autograd integration. Training CLI/TOML and trained-model persistence remain pending.
 - **No calibrated biological membrane units.** Encoder timestamps, periods, intervals, and rates use explicit ms/Hz where required. Threshold, membrane, current, and `beta` remain the original dimensionless per-step model; supplying `timestep_ms` does not interpret volts, amperes, or a physical neuron time constant.
 - **No hardware energy measurement.** Runtime benchmarks measure wall-clock execution on a host CPU. They do not measure joules, power draw, neuromorphic-hardware efficiency, or energy savings relative to another model.
 - **No general-purpose framework claim.** SpikeLab SNN provides offline independent dataset execution, not live sensor processing, continuous streaming state, training pipelines, deployment adapters, or a plugin ecosystem.
@@ -30,6 +30,13 @@ Floating-point traces use `numpy.float64` by default. The same package version, 
 Seeded Bernoulli and Poisson encoding, including population outputs, use local `numpy.random.Generator` instances. They do not use NumPy's global random state. A seed makes a run repeatable within the environment described above, not across every future NumPy implementation.
 
 The simulator rejects non-finite model inputs and does not silently clip values except where an encoder's public policy explicitly requests clipping.
+
+The surrogate is not the derivative of the discontinuous hard forward loss;
+an update can plateau or increase that loss. The approved two-update example
+does not establish general convergence. Differentiated soft reset may have a
+negative derivative and is not clamped. Full diagnostic proposals store all
+timestep traces and weight contributions, so memory grows with sequence length
+and both matrix sizes; this API is intended for tiny inspectable calculations.
 
 Boolean bins lose arrival multiplicity and within-bin timing. Generated burst counts may be truncated by the window, and high Poisson rates can saturate occupied bins. Continuous Poisson generation still performs work per arrival, so extreme rates and long windows can be expensive even when the final matrix is small. No occupied-bin approximation is substituted.
 

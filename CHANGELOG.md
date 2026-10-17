@@ -4,11 +4,17 @@ All notable changes to SpikeLab SNN are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- Completed EP03-02 in order: validated owned two-layer soft-reset parameters and shared frozen forward traces; hard-rate loss and explicit full surrogate BPTT diagnostics; non-mutating SGD proposals, pure applied updates, and internal fixed-count orchestration.
+- Independent rational forward-sensitivity regressions cover both matrix gradients and every diagnostic; approved two-update learning changes output `000 -> 001 -> 111` with losses `1/2 -> 2/9 -> 0`.
+- Shape/domain/overflow diagnostics, immutable snapshots, fixed initial-state replay, and failure-without-completion checks for the new numerical path. CLI/TOML training and trained-model persistence remain pending; package version and legacy artifacts are unchanged.
+
 ### Changed
 
 - Recorded maintainer confirmation that `0.2.0` is complete and approval of the `0.3.0` mathematical directions and reviewed teaching fixtures on 2026-10-12.
-- Completed EP03-01 readiness on 2026-10-13: baseline/evidence map, accepted ADR-0003, normative training mathematics and approved float64 tolerances, synchronized architecture, and frozen Python/CLI/TOML/diagnostic/model contracts. The maintainer approved numerical implementation conditional on this completed gate; EP03-02 implementation has not started.
-- Corrected architecture documentation to preserve legacy result JSON without a required schema-version field. No production code, package version, or existing artifact format changed.
+- Completed EP03-01 readiness on 2026-10-13: baseline/evidence map, accepted ADR-0003, normative training mathematics and approved float64 tolerances, synchronized architecture, and frozen Python/CLI/TOML/diagnostic/model contracts. The conditional numerical implementation authorization became effective after that gate.
+- Corrected architecture documentation to preserve legacy result JSON without a required schema-version field. The readiness work itself changed no production code, package version, or existing artifact format.
 
 ## [0.2.0] - Unreleased
 

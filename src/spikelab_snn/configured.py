@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import dataclass
+
 from spikelab_snn.config import (
     BurstEncoderConfig,
     DeltaEncoderConfig,
@@ -30,8 +33,18 @@ from spikelab_snn.encoding import (
     ReciprocalLatencyEncoder,
 )
 from spikelab_snn.exceptions import ConfigurationError
-from spikelab_snn.simulation import simulate
-from spikelab_snn.types import Encoder, SimulationResult, SpikeArray
+from spikelab_snn.network import TwoLayerNetwork
+from spikelab_snn.simulation import simulate, simulate_two_layer
+from spikelab_snn.training import SGDProposal, apply_sgd, propose_sgd, rate_loss
+from spikelab_snn.types import (
+    ArrayLike,
+    Encoder,
+    RateLoss,
+    SimulationResult,
+    SpikeArray,
+    TwoLayerResult,
+)
+from spikelab_snn.validation import as_spike_array, validate_timesteps
 
 
 def build_encoder(config: EncoderConfig, settings: SimulationSettings) -> Encoder:
@@ -110,6 +123,53 @@ def run_config(config: SimulationConfig) -> SimulationResult:
     encoder = build_encoder(config.encoder, config.simulation)
     spikes = encode_input(encoder, config.input, config.simulation.timesteps)
     return simulate(spikes, config.network)
+
+
+@dataclass(frozen=True, slots=True)
+class _TrainingUpdate:
+    iteration: int
+    proposal: SGDProposal
+    applied_network: TwoLayerNetwork
+
+
+@dataclass(frozen=True, slots=True)
+class _TrainingComplete:
+    updates_completed: int
+    initial_objective: RateLoss
+    final_network: TwoLayerNetwork
+    final_forward: TwoLayerResult
+    final_objective: RateLoss
+
+
+def _run_training(
+    input_spikes: ArrayLike,
+    network: TwoLayerNetwork,
+    *,
+    target_rates: ArrayLike,
+    learning_rate: float,
+    updates: int,
+) -> Iterator[_TrainingUpdate | _TrainingComplete]:
+    """Stream a fixed-count run; keep only current diagnostics and the initial objective."""
+    count = validate_timesteps(updates, name="updates")
+    spikes = as_spike_array(input_spikes, name="input_spikes")
+    proposal = propose_sgd(spikes, network, target_rates=target_rates, learning_rate=learning_rate)
+    initial_objective = proposal.objective
+    targets = initial_objective.target_rates
+    rate = proposal.learning_rate
+    for iteration in range(count):
+        if iteration:
+            proposal = propose_sgd(spikes, network, target_rates=targets, learning_rate=rate)
+        network = apply_sgd(proposal)
+        yield _TrainingUpdate(iteration, proposal, network)
+        del proposal
+    final_forward = simulate_two_layer(spikes, network)
+    yield _TrainingComplete(
+        updates_completed=count,
+        initial_objective=initial_objective,
+        final_network=network,
+        final_forward=final_forward,
+        final_objective=rate_loss(final_forward.output.output_spikes, targets),
+    )
 
 
 __all__ = ["build_encoder", "encode_input", "run_config"]

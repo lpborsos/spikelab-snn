@@ -38,6 +38,7 @@ Use this checklist before requesting review. Mark an item not applicable only wh
 - [ ] Every new mathematical method has a complete plain-language example: all variables and chosen values with rationale, reasons for the formulas, each substituted calculation, intermediate results, and the final outcome. Formula lists or promises to derive an example later are insufficient.
 - [ ] For learning changes, the walkthrough includes every forward/backward or plasticity step, proposed/applied updates, and final inference using resulting weights. Repeated learning enumerates every required iteration; verification checks caller-owned weight safety and independently recomputes the arithmetic.
 - [ ] For surrogate learning, checks verify the defined backward rule without misrepresenting hard-threshold finite differences as its reference derivative.
+- [ ] Two-layer numerical completion is distinguished from training CLI/model persistence and release completion; a bounded run reports every declared update and a separate last-iterate forward/loss result.
 - [ ] Optional neuron features are tested in their required demonstrations; unsupported combinations are explicit rather than implied.
 
 ## Full verification

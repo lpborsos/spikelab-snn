@@ -4,6 +4,11 @@
 
 These examples instantiate the approved training mathematics in [PRD-0.3.0 sections 5–7](project-management/PRD-0.3.0.md#5-approved-mathematical-design) and the [normative specification](math-spec.md#version-030-two-layer-supervised-training). Directions and fixtures were approved on 2026-10-12; [ADR-0003](adr/0003-explicit-two-layer-training.md) records the 2026-10-13 tolerance approval and numerical implementation authorization conditional on EP03-01 completion. These are mathematical walkthroughs, not an implemented training API. The underlying single-layer LIF update is preserved.
 
+EP03-02 subsequently implemented and verified the numerical Python operations
+against these unchanged calculations. See the [public API](public-api.md#two-layer-frozen-forward)
+and [numerical evidence](plans/SPL03-012.md). This document remains the mathematical
+derivation; CLI/model persistence and the installed example inventory are later tasks.
+
 The intended reader is learning how input spikes become a weight change. Each example therefore follows the same order: identify what is fixed and what can learn, run the hard forward model, calculate the loss, propagate the chosen backward rule, propose new weights, explicitly apply them, and run frozen inference again. The three-step example also spells out both iterations of a fixed two-update run. No random initialization, encoder, stopping rule, clipping, momentum, or hidden objective is used.
 
 Fractions are exact. Decimal results are rounded to **12 places** for display; `≈` marks rounded arithmetic. Calculations used exact rational arithmetic for the SNN fixtures, including between learning iterations, rather than feeding displayed decimals into the next calculation. Float64 implementation checks use the [approved tolerance policy](math-spec.md#approved-teaching-evidence-and-tolerances): `rtol=1e-12`, `atol=1e-14` against full-precision references. Exact decimal transcription permits `5e-13` absolute rounding error; a direct float64-to-display check, if unavoidable, permits `5.1e-13` with zero relative tolerance. These display allowances never replace the implementation oracle. Agreement is not a promise of identical training bits across environments; spikes and persisted array bits remain exact.

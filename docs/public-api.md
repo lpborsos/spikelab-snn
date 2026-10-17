@@ -2,7 +2,7 @@
 
 This page gives one minimal use of each supported Python API. Imports from names beginning with an underscore are internal. The CLI module is documented through `spikelab-snn --help`; its parser helpers are not library APIs.
 
-Examples describe implemented `0.2.0` capabilities. Keep them small and expose their mathematical inputs and results; the purpose is understanding the calculation, not concealing it behind a high-level framework. The [frozen 0.3.0 interface contract](plans/SPL03-003.md) specifies future Python operations, result fields, CLI/TOML, diagnostics, and model persistence under accepted ADR-0003; it is not an importable API yet. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Runnable examples are added only with implementation and verification.
+Examples cover implemented `0.2.0` behavior and the unreleased EP03-02 two-layer numerical core. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these numerical interfaces plus still-pending CLI/TOML and trained-model persistence. Local learning and neuron extensions remain future requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Package version remains `0.2.0` until the separately authorized release task.
 
 ## Package metadata
 
@@ -11,6 +11,93 @@ import spikelab_snn
 
 print(spikelab_snn.__version__)
 ```
+
+## Two-layer frozen forward
+
+The unreleased EP03-02 numerical path composes two owned `DenseLIFNetwork`
+layers. Both must use soft reset; output input width must equal hidden width.
+`simulate_two_layer` uses current-timestep hidden spikes, with no inter-layer
+delay, and returns named `.hidden` and `.output` `SimulationResult` traces.
+Inference requires no target or learning settings.
+
+```python
+import numpy as np
+
+from spikelab_snn.network import DenseLIFNetwork, TwoLayerNetwork
+from spikelab_snn.simulation import simulate_two_layer
+from spikelab_snn.types import ResetMode
+
+layer = DenseLIFNetwork(
+    weights=np.array([[0.8]]),
+    threshold=np.array([1.0]),
+    beta=np.array([0.5]),
+    reset_mode=ResetMode.SOFT,
+    initial_membrane=np.zeros(1),
+)
+network = TwoLayerNetwork(hidden=layer, output=layer)
+spikes = np.ones((3, 1), dtype=np.bool_)
+forward = simulate_two_layer(spikes, network)
+print(forward.hidden.output_spikes[:, 0])  # [False, True, False]
+print(forward.output.membrane_pre_reset[:, 0])  # [0.0, 0.8, 0.4]
+print(forward.output.output_spikes[:, 0])  # [False, False, False]
+```
+
+Arrays are owned, C-contiguous, read-only snapshots. Each sequence starts from
+the network's fixed initial membranes. Invalid shapes raise `ShapeError`;
+invalid supplied values or unsupported reset modes raise `ConfigurationError`;
+non-finite computed currents or membranes raise `SimulationError`.
+
+### Loss, proposal, and explicit application
+
+Continue from the network and input above:
+
+```python
+from spikelab_snn.training import apply_sgd, propose_sgd, rate_loss
+
+current = network
+for iteration in range(2):
+    proposal = propose_sgd(spikes, current, target_rates=[1.0], learning_rate=0.5)
+    print(iteration, proposal.objective.loss, proposal.applied)
+    print(proposal.hidden.weight_gradient, proposal.output.weight_gradient)
+    current = apply_sgd(proposal)
+
+final_forward = simulate_two_layer(spikes, current)
+final_objective = rate_loss(final_forward.output.output_spikes, [1.0])
+print(final_objective.loss)  # 0.0
+print(final_forward.output.output_spikes[:, 0])  # [True, True, True]
+```
+
+The pre-update losses are `1/2` and `2/9`; the extra final inference has loss
+zero. Final weights are approximately `1.128264184457218` and
+`1.0834365477652739`. The original network remains at `0.8` for both matrices.
+Each iteration reinitializes membrane; only weights carry forward.
+
+`rate_loss` accepts strict Boolean `(T,O)` spikes and finite real non-Boolean
+targets of exact shape `(O,)`, bounded by `[0,1]`. Learning rate must be finite,
+real, non-Boolean, and positive. Supplied object/string/complex target arrays,
+implicit reshaping, batching, and hard reset are rejected.
+
+`propose_sgd` snapshots the network and runs forward plus full BPTT together;
+there is no external cached-trace argument. Its `.forward`, `.objective`,
+`.network`, and `.proposed_network` distinguish observed, original, and candidate
+values. `.hidden` and `.output` expose all nine `LayerGradient` arrays:
+`surrogate`, `reset_derivative`, `spike_adjoint`, `temporal_adjoint`,
+`local_contribution`, `temporal_contribution`, `membrane_adjoint`,
+`weight_contributions`, and `weight_gradient`. See the
+[field definitions](plans/SPL03-003.md#results-diagnostics-and-ownership) and
+[full calculations](worked-examples-0.3.0.md).
+
+`apply_sgd` accepts a package-produced proposal and recomputes both applied
+matrices from its original snapshot and recorded gradients. Reapplying the same
+proposal returns equal, separately owned networks, not another cumulative
+update. The historical proposal always remains `.applied=False`. Computed
+non-finite intermediates or weights raise `SimulationError` without a returned
+partial update. No operation consumes randomness.
+
+The internal fixed-count application loop validates a positive non-Boolean
+update count and streams update records plus a final report; it is not a public
+trainer API. No training CLI or model save/load operation is delivered by EP03-02.
+Hard-rate loss need not decrease for arbitrary networks or learning rates.
 
 ## Encoding
 

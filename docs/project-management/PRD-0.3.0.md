@@ -1,14 +1,14 @@
 # SpikeLab SNN 0.3.0 Product Requirements Document
 
-**Document status:** EP03-01 complete; mathematics, tolerances, and interfaces frozen; numerical implementation authorized but not started\
-**Document revision:** 1.5\
+**Document status:** EP03-01 and EP03-02 complete; numerical core verified; application/persistence and release delivery pending\
+**Document revision:** 1.6\
 **Target release:** `v0.3.0`\
 **Date:** 2026-10-13\
 **Owner:** Repository maintainer\
 **Required baseline before implementation:** Completed `0.2.0` release evidence and [its PRD](PRD-0.2.0.md)\
 **Related:** [Original roadmap](PRD.md#27-future-roadmap), [math specification](../math-spec.md), [architecture](../architecture.md), [definition of done](../definition-of-done.md)
 
-The maintainer approved the mathematical directions and reviewed teaching fixtures on 2026-10-12, then accepted [ADR-0003](../adr/0003-explicit-two-layer-training.md), concrete tolerances, and numerical implementation authorization on 2026-10-13, conditional on completing EP03-01. That gate is complete: accepted equations are incorporated into the normative specification and [SPL03-003](../plans/SPL03-003.md) freezes the interfaces. Readiness documentation does not claim any training API, executable example, implementation test result, or release capability already exists; tagging, pushing, and publication remain separately authorized.
+The maintainer approved the mathematical directions and reviewed teaching fixtures on 2026-10-12, then accepted [ADR-0003](../adr/0003-explicit-two-layer-training.md), concrete tolerances, and numerical implementation authorization on 2026-10-13, conditional on completing EP03-01. That gate is complete and [SPL03-003](../plans/SPL03-003.md) freezes the interfaces. EP03-02 now implements the numerical Python core with evidence in SPL03-010/011/012. Training CLI/TOML, trained-model persistence, installed teaching inventory, and release completion remain later tasks; tagging, pushing, and publication remain separately authorized.
 
 The maintainer confirmed `0.2.0` complete on 2026-10-12. Its [release evidence plan](../plans/SPL02-001.md) records that decision alongside the historical local verification and remote-CI limitation. Treat the baseline as complete; do not reopen its release gate or infer a new CI run from this confirmation.
 
@@ -28,7 +28,7 @@ The complete [worked mathematical examples](../worked-examples-0.3.0.md) are par
 
 1. The current [math specification](../math-spec.md) remains authoritative for `0.2.0` behavior, including `>=` threshold comparison, leak before current integration, reset behavior, time-major Boolean spikes, output-by-input weight orientation, physical encoder clocks, and independent sequential records.
 1. This PRD records the bounded requirements; [ADR-0003](../adr/0003-explicit-two-layer-training.md) and the normative math specification record the accepted numerical contract.
-1. [SPL03-001](../plans/SPL03-001.md) is complete: baseline identity/provenance, requirement/evidence map, and legacy compatibility inventory are recorded. [SPL03-002](../plans/SPL03-002.md) is complete: independently checked arithmetic, accepted ADR, concrete tolerance approval, normative synchronization, and conditional implementation authorization are recorded. [SPL03-003](../plans/SPL03-003.md) is complete: exact interfaces and schemas are frozen. EP03-01's readiness condition is satisfied; numerical implementation starts with SPL03-010 as a separate task.
+1. [SPL03-001](../plans/SPL03-001.md), [SPL03-002](../plans/SPL03-002.md), and [SPL03-003](../plans/SPL03-003.md) complete readiness. [SPL03-010](../plans/SPL03-010.md), [SPL03-011](../plans/SPL03-011.md), and [SPL03-012](../plans/SPL03-012.md) complete the ordered numerical implementation and record its verification separately from release completion.
 1. If review changes an approved equation or fixture, obtain approval and update this PRD, the ADR, math specification, expected arithmetic, and dependent tasks before implementation. A developer must not select a different derivative or objective merely to make a demo learn.
 1. Implementation readiness is not release completion. Completion requires all observable behavior and evidence in Sections 9–12. A green unit suite alone is insufficient.
 
@@ -271,7 +271,7 @@ Core numerical modules may depend on NumPy, public numerical types, and validati
 
 ## 9. Ordered implementation tasks
 
-EP03-01 is complete: [SPL03-001](../plans/SPL03-001.md), [SPL03-002](../plans/SPL03-002.md), and [SPL03-003](../plans/SPL03-003.md) contain the baseline, accepted mathematical decision, and frozen interface evidence. The maintainer's conditional numerical implementation authorization is now effective; no EP03-02 implementation was performed during readiness. The ordered tasks below remain the release plan. All IDs use the release-specific `SPL03` namespace. Dependencies denote completion evidence, not merely an existing file. Sibling tasks may proceed independently only after their shared numerical/API contract is approved.
+EP03-01 and EP03-02 are complete. The numerical implementation followed SPL03-010, then SPL03-011, then SPL03-012; their linked plans record focused tests, direct forward/proposal/applied-learning smoke results, and the local repository gate. Remaining delivery starts with SPL03-020, then SPL03-021. Dependencies denote completion evidence, not merely an existing file; this status does not mark EP03-03/04 or the release complete.
 
 ### EP03-01: Mathematical readiness
 
@@ -288,6 +288,13 @@ EP03-01 is complete: [SPL03-001](../plans/SPL03-001.md), [SPL03-002](../plans/SP
 | SPL03-010 | Implement validated two-layer parameters/results and the common frozen forward path in `types.py`, `validation.py`, `network.py`, `simulation.py`, and `neurons/lif.py` only as needed. | SPL03-003.   | Approved traces match the one-step/three-step and asymmetric arithmetic at every layer/timestep; fixed-weight inference is immutable; threshold/leak/reset boundaries and old single-layer traces retain their expected values.                                                                                                 |
 | SPL03-011 | Implement the single surrogate, approved rate loss, full BPTT, and diagnostic gradient/proposal result in `training.py`.                                                                | SPL03-010.   | Independent scalar derivation matches per-step and summed gradients for both matrices; reset and temporal contributions are visible and nonzero in their designated fixture; deterministic calculation leaves all caller inputs unchanged. No invalid hard-forward finite-difference gate.                                      |
 | SPL03-012 | Implement explicit pure SGD application and the small fixed-count orchestration used by examples/CLI.                                                                                   | SPL03-011.   | One update equals the approved arithmetic, uses both pre-update gradients, and returns new parameters. The predeclared final iterate meets the bounded-learning criterion, reports initial/final loss and output change, and reinitializes membrane each iteration. Invalid/overflowing calculations produce no partial update. |
+
+Completion evidence: [SPL03-010](../plans/SPL03-010.md),
+[SPL03-011](../plans/SPL03-011.md), and [SPL03-012](../plans/SPL03-012.md).
+All three tasks are complete; existing CLI/configuration and artifact contracts
+remain unchanged. The numerical evidence contributes to EV03-01/02/03/06;
+installed walkthrough/CLI/model evidence required by the full release ledger
+remains pending.
 
 ### EP03-03: Frozen inference delivery
 

@@ -4,13 +4,18 @@
 
 Accepted on 2026-10-13. The maintainer selected option A: approve this ADR's concrete numerical tolerances and authorize numerical implementation conditional on completing EP03-01. The mathematical directions and supplied teaching fixtures were already approved on 2026-10-12 in [SPL03-001](../plans/SPL03-001.md). [SPL03-002](../plans/SPL03-002.md) records the decision and synchronization; SPL03-003 freezes the interfaces. This work stops at EP03-01 and does not itself execute EP03-02, release, tagging, or publication.
 
+Subsequent implementation: EP03-02 implements this unchanged numerical decision
+under the maintainer's next task request. [SPL03-012](../plans/SPL03-012.md)
+links the ordered implementation and verification. The approval paragraph above
+records the earlier EP03-01 boundary; CLI/model delivery and release remain pending.
+
 ## Date
 
 2026-10-13
 
 ## ADR Dependencies
 
-Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. Enables EP03-01 in [PRD-0.3.0](../project-management/PRD-0.3.0.md). [SPL03-003](../plans/SPL03-003.md) now freezes the interfaces after this mathematical decision; EP03-01 is complete and SPL03-010 may begin as a separate implementation task.
+Depends on accepted [ADR-0001](0001-core-design.md), accepted [ADR-0002](0002-encoding-inputs-and-clock.md), and the completed `0.2.0` baseline. [SPL03-003](../plans/SPL03-003.md) freezes the interfaces after this mathematical decision. EP03-01 and EP03-02 are complete; application/persistence delivery follows in EP03-03.
 
 ## Context
 

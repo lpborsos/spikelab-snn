@@ -1,6 +1,6 @@
 # SpikeLab SNN Mathematical Specification
 
-**Status:** Normative for implemented `v0.2.0` and approved `v0.3.0` training mathematics; `v0.3.0` is not yet implemented\
+**Status:** Normative for implemented `v0.2.0` and the unreleased EP03-02 two-layer numerical core; `v0.3.0` application/persistence delivery remains pending\
 **Sources:** [Original PRD](project-management/PRD.md), Section 10; [0.2.0 PRD](project-management/PRD-0.2.0.md), Sections 10 and 11; [ADR-0002](adr/0002-encoding-inputs-and-clock.md); [ADR-0003](adr/0003-explicit-two-layer-training.md).
 
 Code, tests, examples, and documentation must follow this specification. Changing an equation, comparison operator, indexing rule, array orientation, dtype convention, or update order requires maintainer approval and an ADR.
@@ -319,7 +319,7 @@ Each record starts from its own first sample/event origin and the configured ini
 
 ## Version 0.3.0 two-layer supervised training
 
-This section is approved under ADR-0003. It specifies future numerical implementation, not an already available API. Exactly two matrices learn: `W1` with shape `(H,E)` and `W2` with shape `(O,H)`. Dimensions and `T` are positive non-Boolean integers. Input `X` has strict Boolean shape `(T,E)`. Each layer's finite float64 thresholds, decay factors, and initial post-reset membrane have shape `(H,)` or `(O,)`; thresholds are positive and decay lies in `[0,1]`. Initial states default to zero and remain fixed. Weights are finite float64 and may be negative or zero. No batching, recurrence, biases, trainable neuron settings, or encoder gradients are defined.
+This section is approved under ADR-0003 and implemented by EP03-02's Python numerical operations. It does not claim completed `0.3.0` CLI or model persistence. Exactly two matrices learn: `W1` with shape `(H,E)` and `W2` with shape `(O,H)`. Dimensions and `T` are positive non-Boolean integers. Input `X` has strict Boolean shape `(T,E)`. Each layer's finite float64 thresholds, decay factors, and initial post-reset membrane have shape `(H,)` or `(O,)`; thresholds are positive and decay lies in `[0,1]`. Initial states default to zero and remain fixed. Weights are finite float64 and may be negative or zero. No batching, recurrence, biases, trainable neuron settings, or encoder gradients are defined.
 
 ### Forward order and frozen inference
 

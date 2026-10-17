@@ -25,6 +25,25 @@ Check every displayed sequence and update using full-precision arithmetic, with 
 
 The `0.3.0` directions, fixtures, and concrete [numerical tolerance policy](math-spec.md#approved-teaching-evidence-and-tolerances) are accepted under ADR-0003. [EP03-01](plans/SPL03-003.md) freezes interfaces and records schema/readiness smoke evidence; it does not establish production training or release completion. Use full-precision independent references for numerical tests, exact spikes and saved parameter bits, and separate allowances only for rounded documentation displays. The `0.4.0` extensions still require their own approval.
 
+### EP03-02 numerical implementation evidence
+
+The unreleased numerical core is implemented, independently tested, and directly
+exercised; [SPL03-010](plans/SPL03-010.md), [SPL03-011](plans/SPL03-011.md),
+and [SPL03-012](plans/SPL03-012.md) record ordered evidence and the local gate.
+`tests/test_two_layer.py` checks full forward traces and boundaries.
+`tests/test_training.py` uses exact rational scalar forward sensitivities
+independent of production's reverse recurrence to check all nine gradient fields,
+both matrices, reset/time paths, ownership, and failure behavior.
+`tests/test_training_run.py` exercises actual fixed-count application and final
+inference, including caller mutation during streaming and failure without a
+completion report.
+
+The direct two-update smoke observes losses `1/2, 2/9, 0` and output trains
+`000, 001, 111`. These are numerical EP03-02 results, not installed teaching
+inventory, CLI, saved-model reload, remote CI, or `0.3.0` release evidence.
+Use `.venv/bin/pytest tests/test_two_layer.py tests/test_training.py tests/test_training_run.py -q`
+for the focused numerical gate.
+
 ## Golden handwritten example
 
 The reciprocal-latency golden case uses two input values, two output neurons, and six timesteps.

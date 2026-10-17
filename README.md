@@ -8,6 +8,8 @@ SpikeLab SNN is a compact, from-scratch spiking neural network simulator designe
 
 > **Status:** The `v0.2.0` encoding release is complete, as confirmed by the maintainer on 2026-10-12. The original LIF and three encoder conventions are preserved. Tagging and publication are separate release actions.
 
+Unreleased EP03-02 now provides the [two-layer Python numerical path](docs/public-api.md#two-layer-frozen-forward): frozen forward traces, explicit surrogate BPTT, non-mutating SGD proposals, and pure applied updates. The approved two-update fixture reaches zero hard-rate loss. Training CLI/TOML and trained-model persistence remain EP03-03 work; this is not a `0.3.0` release.
+
 ## Features
 
 - Bernoulli rate, linear/reciprocal latency, direct events or Boolean spikes, adjacent delta, continuous-arrival Poisson, Gaussian population, rank-order, burst, and phase encoding.
@@ -31,7 +33,7 @@ Each extension must explain a mathematical principle with the smallest complete 
 - **[0.4.0: local learning and neuron behavior](docs/project-management/PRD-0.4.0.md).** Separate demonstrations of Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections, including gradients for feedback weights.
 - **0.5.0: deferred.** Data adapters, alternative backends, conversion, and hardware export are optional ideas, not planned completion requirements.
 
-These are future requirements, not current features. `0.4.0` is the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
+The `0.3.0` numerical core is implemented; its application/persistence delivery and release evidence remain pending. `0.4.0` remains future scope and the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
 
 ## Installation
 
@@ -416,7 +418,7 @@ See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for norma
 - [`docs/verification.md`](docs/verification.md): golden-example calculation, equation-to-test mapping, reference-test scope, and reproducibility.
 - [`docs/glossary.md`](docs/glossary.md): project terminology and mathematical symbols.
 - [`docs/limitations.md`](docs/limitations.md): model, capability, numerical, and interpretation limits.
-- [`docs/worked-examples-0.3.0.md`](docs/worked-examples-0.3.0.md): approved multilayer training, temporal gradients, SGD, and frozen-inference calculations; [EP03-01 contracts](docs/plans/SPL03-003.md) are frozen for future implementation, not available training APIs.
+- [`docs/worked-examples-0.3.0.md`](docs/worked-examples-0.3.0.md): approved multilayer training, temporal gradients, SGD, and frozen-inference calculations; [EP03-02 evidence](docs/plans/SPL03-012.md) records numerical implementation, separate from pending CLI/model delivery.
 - [`docs/worked-examples-0.4.0.md`](docs/worked-examples-0.4.0.md): complete proposed local-learning and neuron-state calculations.
 - [`docs/worked-recurrence-0.4.0.md`](docs/worked-recurrence-0.4.0.md): complete proposed recurrent forward, gradient, weight-update, and inference calculations.
 
