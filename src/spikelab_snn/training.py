@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from numbers import Real
-from typing import Literal
+from typing import Literal, cast
 
 import numpy as np
 
@@ -80,7 +80,7 @@ def rate_loss(output_spikes: ArrayLike, target_rates: ArrayLike) -> RateLoss:
     if outputs == 0:
         raise ShapeError("output_spikes must have a non-zero output dimension")
     targets = _targets(target_rates, outputs)
-    rates = np.mean(spikes, axis=0, dtype=np.float64)
+    rates = cast(NDArrayFloat, np.mean(spikes, axis=0, dtype=np.float64))
     loss = float(np.sum((rates - targets) ** 2) / (2 * outputs))
     return RateLoss(output_rate=rates, target_rates=targets, loss=loss)
 
