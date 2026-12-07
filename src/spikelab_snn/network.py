@@ -90,4 +90,33 @@ class DenseLIFNetwork:
         return cast(NDArrayFloat, np.matmul(spikes, self.weights.T))
 
 
-__all__ = ["DenseLIFNetwork"]
+@dataclass(frozen=True, slots=True)
+class TwoLayerNetwork:
+    """Owned dense hidden/output layers with same-timestep soft-reset propagation."""
+
+    hidden: DenseLIFNetwork
+    output: DenseLIFNetwork
+
+    def __post_init__(self) -> None:
+        for name, layer in (("hidden", self.hidden), ("output", self.output)):
+            if not isinstance(layer, DenseLIFNetwork):
+                raise ConfigurationError(f"{name} must be a DenseLIFNetwork")
+            if layer.reset_mode is not ResetMode.SOFT:
+                raise ConfigurationError(f"{name} reset_mode must be soft")
+        if self.hidden.weights.shape[0] != self.output.weights.shape[1]:
+            raise ShapeError("output input width must match hidden output width")
+        for name, layer in (("hidden", self.hidden), ("output", self.output)):
+            object.__setattr__(
+                self,
+                name,
+                DenseLIFNetwork(
+                    weights=layer.weights,
+                    threshold=layer.threshold,
+                    beta=layer.beta,
+                    reset_mode=layer.reset_mode,
+                    initial_membrane=layer.initial_membrane,
+                ),
+            )
+
+
+__all__ = ["DenseLIFNetwork", "TwoLayerNetwork"]

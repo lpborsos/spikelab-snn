@@ -1,0 +1,22 @@
+# Worked examples section 1: inspect the proposal without applying it.
+[input]
+spikes = [[true]]
+
+[network.hidden]
+weights = [[1.0]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+initial_membrane = [0.0]
+
+[network.output]
+weights = [[0.5]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+initial_membrane = [0.0]
+
+[training]
+mode = "walkthrough"
+target_rates = [1.0]
+learning_rate = 1.5

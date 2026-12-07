@@ -1,0 +1,23 @@
+# Worked examples sections 2-4: a new model, exactly two applied updates.
+[input]
+spikes = [[true], [true], [true]]
+
+[network.hidden]
+weights = [[0.8]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+initial_membrane = [0.0]
+
+[network.output]
+weights = [[0.8]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+initial_membrane = [0.0]
+
+[training]
+mode = "apply"
+target_rates = [1.0]
+learning_rate = 0.5
+updates = 2

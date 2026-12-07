@@ -1,7 +1,7 @@
 # SpikeLab SNN 0.2.0 Product Requirements Document
 
-**Document status:** Implementation authorized; feature and release evidence tracked in the release task plan\
-**Document revision:** 1.3\
+**Document status:** Complete; maintainer confirmation recorded on 2026-10-12\
+**Document revision:** 1.4\
 **Target release:** `v0.2.0`\
 **Date:** 2026-09-17\
 **Product:** SpikeLab SNN\
@@ -13,7 +13,7 @@
 
 This is the version-specific PRD for the encoding expansion agreed during the maintainer's design interview. It records the supplied teaching examples, final decisions, revisions, implementation requirements, acceptance criteria, and release boundaries without requiring access to that conversation.
 
-The maintainer authorized implementation after approving these requirements. [The release task plan](../plans/SPL02-001.md) records implementation and verification status. Completing this document or implementation does not authorize tagging, pushing, or publishing a release.
+The maintainer authorized implementation after approving these requirements and confirmed `0.2.0` complete on 2026-10-12. [The release task plan](../plans/SPL02-001.md) records that decision alongside the historical implementation and verification evidence. Completion does not authorize or establish tagging, pushing, or publishing a release.
 
 ## 1. Executive Summary
 

@@ -1,7 +1,7 @@
 # SpikeLab SNN Architecture
 
-**Status:** Authoritative for `v0.2.0` organization\
-**Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`
+**Status:** Authoritative for completed `0.3.0`, including preserved `v0.2.0` behavior and two-layer learning and teaching components; `0.3.0` is not tagged or published\
+**Related:** `docs/math-spec.md`, `docs/verification.md`, `docs/limitations.md`, `docs/public-api.md`, `docs/project-management/PRD-0.2.0.md`, `docs/project-management/PRD-0.3.0.md`, `docs/adr/0001-core-design.md`, `docs/adr/0002-encoding-inputs-and-clock.md`, `docs/adr/0003-explicit-two-layer-training.md`
 
 ## Architectural goals
 
@@ -11,13 +11,42 @@
 - Separate pure numerical behavior from file, CLI, and plotting concerns.
 - Avoid plugin systems, framework abstractions, batching, and training infrastructure in the MVP.
 
-The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture describes implemented `0.2.0` behavior; [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-management/PRD-0.4.0.md) are future requirements, not existing components.
+The project-wide guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. This architecture covers preserved `0.2.0` behavior and completed `0.3.0` two-layer numerical, application, persistence, and teaching paths. The `0.4.0` extensions remain future, unapproved scope.
 
 Future learning code must keep forward state evolution, backward calculations or local plasticity, and parameter updates separately inspectable. Training and inference share forward equations. A frozen walkthrough calculates a proposed update without changing caller-owned weights; applying an update returns new parameter values. Keep numerical work independent of CLI, persistence, and display. NumPy operations and explicit derivatives remain the core, not framework autograd or a general-purpose training engine.
 
 Use the smallest multilayer network and temporal unrolling that demonstrate both gradient paths in `0.3.0`. Add one-step delayed feedback in `0.4.0` without a general graph scheduler. Teach adaptive thresholds and refractory periods separately from basic gradient examples; do not require every learning rule to combine with every neuron extension. New module boundaries and equations require the release's design gate before implementation.
 
+Accepted [ADR-0003](adr/0003-explicit-two-layer-training.md) authorizes the bounded training design and concrete tolerances. EP03-01 completed readiness; [SPL03-010](plans/SPL03-010.md), [SPL03-011](plans/SPL03-011.md), and [SPL03-012](plans/SPL03-012.md) record numerical implementation. [SPL03-020](plans/SPL03-020.md) and [SPL03-021](plans/SPL03-021.md) record model and CLI delivery.
+
+[SPL03-030](plans/SPL03-030.md) supplies executable teaching scripts and TOMLs;
+[SPL03-031](plans/SPL03-031.md) links mathematical and consumer regressions.
+The example script calls public numerical and persistence operations; its
+expected fractions/display tables are checks, not an alternative trainer.
+The independent forward-sensitivity oracle remains verification-only in tests.
+[SPL03-032](plans/SPL03-032.md#release-completion) records local/wheel evidence,
+successful platform CI, and maintainer approval of `0.3.0` completion on 2026-10-17. Tagging and publication are not authorized.
+
 The intended endpoint is `0.4.0`. Reuse by future projects means understandable equations, explicit state/parameter contracts, and reproducible inference with learned weights, not adapters or speculative abstractions for nanoSpikeGPT, cyberspike, or deferred `0.5.0` work.
+
+### Approved 0.3.0 implementation boundaries
+
+The new path composes exactly two dense projections and reuses the approved LIF arithmetic. `network.py` owns validated two-layer parameters and fixed settings; `types.py` owns immutable forward/diagnostic result representations without importing CLI or persistence. `simulation.py` owns the shared hidden-before-output forward loop. The small `training.py` boundary owns the rate objective, explicit full BPTT, proposal diagnostics, and pure simultaneous SGD application.
+
+`config.py` parses separate training/inference configuration into validated objects. `configured.py` owns the fixed-count application loop and final forward report; no general trainer class or optimizer framework is introduced. `cli.py` only translates arguments/configuration and presents results. `serialization.py` owns a separate learned-model schema and never performs training or reconstructs weights from rounded display values. All new flows preserve existing single-layer commands, configuration, result arrays, errors, and artifacts.
+
+Forward, loss/gradient/proposal calculation, explicit update application, and learned-model persistence stay distinct. The [frozen SPL03-003 contract](plans/SPL03-003.md) selects a combined forward/backward proposal operation with no public cached-trace input, retaining an owned matching parameter snapshot in diagnostics. This prevents stale pairing without a mutable cache registry. Initial state resets between updates; only weights carry forward. The contract fixes exact signatures, result fields, failure ownership, and versioned schemas. No production files are introduced before their owning implementation tasks.
+
+EP03-02 implements `TwoLayerNetwork`, `TwoLayerResult`, `simulate_two_layer`,
+`RateLoss`, `LayerGradient`, `SGDProposal`, `rate_loss`, `propose_sgd`, and
+`apply_sgd`. The private `configured._run_training` generator yields one
+`_TrainingUpdate` per applied step followed by `_TrainingComplete`, holding no
+unbounded history. Input/target snapshots survive caller mutation between
+records; a late failure emits no completion. EP03-03 adds strict owned
+`TrainingConfig`/`InferenceConfig` parsers, application report translation,
+`train`/`infer` CLI commands, and inference-only `save_model`/`load_model`.
+Application adapters reuse the numerical operations; they contain no learning
+equations. Model output allocation follows successful final forward calculation.
 
 ## System context
 
@@ -72,8 +101,9 @@ src/spikelab_snn/
 │   └── lif.py           # vectorized discrete LIF state transition
 ├── network.py           # dense projection and network composition
 ├── simulation.py        # timestep orchestration and immutable trace creation
+├── training.py          # rate loss, explicit BPTT diagnostics, proposal and pure SGD
 ├── decoding.py          # spike-count, first-spike, and parameter summaries
-├── serialization.py     # JSON metadata and NPZ trace persistence
+├── serialization.py     # separate JSON/NPZ result and trained-model persistence
 └── visualization.py     # optional Matplotlib adapters
 ```
 
@@ -148,13 +178,23 @@ Loading uses JSON and NumPy's non-pickle array format. Pickle is prohibited. Dir
 
 The on-disk contract is:
 
-| Artifact       | Role                          | Required content                                                                                                                                    |
-| -------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `summary.json` | Human-readable metadata       | Schema version, package version, configuration, seed, trace shapes, spike counts, and first-spike times. It does not duplicate numerical traces.    |
-| `traces.npz`   | Authoritative lossless traces | `input_spikes`, `synaptic_current`, `membrane_pre_reset`, `output_spikes`, and `membrane_post_reset` arrays with the dtypes and orientations above. |
-| `*.csv`        | Optional convenience export   | Selected two-dimensional traces rendered as comma-separated values. CSV is not used by `load_result`.                                               |
+| Artifact       | Role                          | Required content                                                                                                                                                                       |
+| -------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `summary.json` | Human-readable metadata       | Package version, configuration, seed, trace shapes, spike counts, and first-spike times. Legacy results do not require a schema-version field. It does not duplicate numerical traces. |
+| `traces.npz`   | Authoritative lossless traces | `input_spikes`, `synaptic_current`, `membrane_pre_reset`, `output_spikes`, and `membrane_post_reset` arrays with the dtypes and orientations above.                                    |
+| `*.csv`        | Optional convenience export   | Selected two-dimensional traces rendered as comma-separated values. CSV is not used by `load_result`.                                                                                  |
 
 `load_result` requires matching `summary.json` and `traces.npz` files, rejects missing or unknown trace arrays, checks metadata against the arrays, and loads NPZ with `allow_pickle=False`.
+
+Trained models instead use `model.json` and `parameters.npz` under the
+[distinct versioned schema](plans/SPL03-003.md#trained-model-schema-version-1).
+Eight float64 arrays preserve both matrices and fixed settings losslessly.
+Metadata declares dimensions, conventions, schema, and actual package version.
+Loading rejects unknown/duplicate keys and arrays, unsupported schemas,
+nonfinite values, and dtype/shape/domain disagreement before returning owned
+parameters. It never reads provenance or performs training. The CLI separately
+writes normalized `training-evidence.json`; Python model saving requires no
+training inputs. The two-file write has no crash-atomic guarantee.
 
 ### Visualization
 

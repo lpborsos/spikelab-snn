@@ -6,7 +6,9 @@
 
 SpikeLab SNN is a compact, from-scratch spiking neural network simulator designed to make every timestep inspectable. Its guiding pillar is **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**.
 
-> **Status:** Preparing the `v0.2.0` encoding release candidate. The original LIF and three encoder conventions are preserved. Tagging and publication remain separate release actions.
+> **Status:** `0.3.0` is complete, as approved by the maintainer on 2026-10-17; it is not tagged or published. The original LIF and encoder conventions are preserved. See the [release completion record](docs/plans/SPL03-032.md#release-completion).
+
+Completed EP03-02/03 provide the [two-layer Python numerical path](docs/public-api.md#two-layer-frozen-forward) and [training/inference TOML and CLI flows](docs/public-api.md#training-and-frozen-inference-configuration): frozen forward traces, explicit surrogate BPTT, non-mutating proposals, applied SGD, and lossless trained-model save/load. The approved two-update fixture reaches zero hard-rate loss and reproduces both layers after fresh-process reload.
 
 ## Features
 
@@ -27,11 +29,11 @@ The `v0.2.0` release does not include training, recurrent networks, multiple lay
 
 Each extension must explain a mathematical principle with the smallest complete worked example: explicit equations, state transitions, intermediate values, and independently checkable results. A weight update may be real training without requiring a training framework, large dataset, or performance benchmark.
 
-- **[0.3.0: training fundamentals](docs/project-management/PRD-0.3.0.md).** The smallest multilayer SNN and short sequence that demonstrate gradient propagation between layers and through time, a defined surrogate derivative, plain gradient descent, and inference with the resulting weights.
-- **[0.4.0: local learning and neuron behavior](docs/project-management/PRD-0.4.0.md).** Separate demonstrations of Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections, including gradients for feedback weights.
+- **[0.3.0: training fundamentals](docs/project-management/PRD-0.3.0.md) — complete; not tagged or published.** The smallest multilayer SNN and short sequence that demonstrate gradient propagation between layers and through time, a defined surrogate derivative, plain gradient descent, and inference with the resulting weights.
+- **[0.4.0: local learning and neuron behavior](docs/project-management/PRD-0.4.0.md) — future, unapproved scope.** Separate demonstrations of Hebbian learning, pair-based STDP, reward-modulated STDP, adaptive thresholds, refractory periods, and delayed recurrent connections, including gradients for feedback weights.
 - **0.5.0: deferred.** Data adapters, alternative backends, conversion, and hardware export are optional ideas, not planned completion requirements.
 
-These are future requirements, not current features. `0.4.0` is the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
+The `0.3.0` numerical core, application/persistence, executable teaching inventory, and focused regressions are complete. [The release ledger](docs/plans/SPL03-032.md#release-completion) records successful platform CI and the maintainer's completion approval on 2026-10-17. Tagging and publication are not authorized. `0.4.0` remains future, unapproved scope and the intended completion point: an inspectable mathematical foundation for from-scratch SNN inference and learning. It may inform future nanoSpikeGPT (a spiking version of NanoGPT) and cyberspike (learning from real pcap data to detect malicious network activity), but neither application, its data pipeline, nor production suitability is a deliverable here.
 
 ## Installation
 
@@ -53,6 +55,72 @@ python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -e ".[dev,reference]"
 pytest -m reference tests/reference
 ```
+
+## Executable training walkthroughs (0.3.0)
+
+After installing this checkout as above, run these commands from the repository
+root. They import the installed public package without `PYTHONPATH` or `sys.path`
+adjustments. The [Python example](examples/training_walkthrough.py) connects
+explicit expected arithmetic to the public numerical operations:
+
+```bash
+python examples/training_walkthrough.py
+python -m spikelab_snn train --config examples/training-one-step.toml
+python -m spikelab_snn train --config examples/training-bptt.toml
+python -m spikelab_snn train --config examples/training-one-update.toml
+python -m spikelab_snn train --config examples/training-repeated.toml
+```
+
+See the [written derivations and inventory](docs/worked-examples-0.3.0.md#executable-inventory)
+for intermediate values and the [configuration contract](docs/public-api.md#training-and-frozen-inference-configuration).
+
+| Configuration                                                   | Mode and completed updates | Expected result                                                                                                                                                                                     |
+| --------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`training-one-step.toml`](examples/training-one-step.toml)     | `walkthrough`, 0           | Hidden/output spikes `1`/`0`, loss `1/2`; gradients `(-2/9, -4/9)` propose `(4/3, 7/6)` without changing weights `(1, 1/2)`.                                                                        |
+| [`training-bptt.toml`](examples/training-bptt.toml)             | `walkthrough`, 0           | Hidden/output spikes `010`/`000`, loss `1/2`; gradients approximately `(-0.360904114639, -0.251374421296)` propose `(0.980452057319, 0.925687210648)` without changing `(0.8, 0.8)`.                |
+| [`training-one-update.toml`](examples/training-one-update.toml) | `apply`, 1                 | Apply the standalone one-step proposal: weights `(4/3, 7/6)`, final hidden/output spikes `1`/`1`, loss `1/2 -> 0`.                                                                                  |
+| [`training-repeated.toml`](examples/training-repeated.toml)     | `apply`, exactly 2         | A separate three-step model: hidden spikes `010 -> 011 -> 111`, output spikes `000 -> 001 -> 111`, losses `1/2 -> 2/9 -> 0`; final weights approximately `(1.128264184457218, 1.0834365477652739)`. |
+| [`trained-inference.toml`](examples/trained-inference.toml)     | Frozen inference, 0        | With the saved two-update model, both layers spike `111`; no target, loss calculation, surrogate, or update is requested.                                                                           |
+
+Spikes here are time-ordered Boolean trains rendered as `0`/`1`, not integer TOML
+inputs. Both layers use threshold `1`, beta `1/2`, soft reset, and zero initial
+state before every run. Only weights carry between updates. Rounded displays are
+not continuation weights; this fixture's loss decrease is not a convergence guarantee.
+
+### Save and reload in a fresh process
+
+These Bash commands save the two-update model, extract its actual directory from
+the successful terminal JSON record, and launch a separate inference process:
+
+```bash
+mkdir -p artifacts
+python -m spikelab_snn train --config examples/training-repeated.toml --output artifacts/trained-model --json > artifacts/training-report.jsonl &&
+MODEL_DIRECTORY="$(python -c 'import json; from pathlib import Path; rows = [json.loads(line) for line in Path("artifacts/training-report.jsonl").read_text().splitlines()]; final = rows[-1]; assert final["kind"] == "complete" and final["updates_completed"] == 2; print(final["model_directory"])')" &&
+python -m spikelab_snn infer --model "$MODEL_DIRECTORY" --config examples/trained-inference.toml --json
+```
+
+The CLI allocates a unique `<epoch_ns>-trained-model` sibling, not the literal
+requested directory. `model.json` and `parameters.npz` preserve actual computed
+weights and fixed settings; `training-evidence.json` is provenance, not an inference
+dependency. Inference `forward` should reproduce training `complete.final_forward`
+for **both** layers: input spikes, currents, pre-reset membranes, output spikes,
+and post-reset membranes. Saved parameter bits and Boolean arrays are exact;
+same-environment replay with identical operation order is exact. See the
+[tolerance policy](docs/math-spec.md#approved-teaching-evidence-and-tolerances)
+for cross-environment comparisons.
+
+For a Python-created model, choose a new, nonexistent output directory:
+
+```bash
+python examples/training_walkthrough.py --output artifacts/python-trained-model
+python -m spikelab_snn infer --model artifacts/python-trained-model --config examples/trained-inference.toml
+```
+
+Add `--json` to any training command for structured diagnostics. Walkthrough emits
+one record with `proposal.applied=false` and `updates_completed=0`; it never saves
+or applies its proposal. Apply emits one record per update followed by `complete`;
+require successful exit and that terminal record. Inference emits one
+`inference` record with zero updates and no objective.
 
 ## Quick start
 
@@ -406,7 +474,7 @@ configuration / encoded spikes
                                       +-> visualizations
 ```
 
-See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) for this release's scope. The original [`PRD.md`](docs/project-management/PRD.md) preserves the core plan and links the future release requirements; it does not override their release-specific scope.
+See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for normative behavior, and [`PRD-0.3.0`](docs/project-management/PRD-0.3.0.md) for the completed `0.3.0` scope. [`PRD-0.2.0`](docs/project-management/PRD-0.2.0.md) preserves the fixed-weight encoding release scope. The original [`PRD.md`](docs/project-management/PRD.md) preserves the core plan and links later release requirements; it does not override their release-specific scope.
 
 ## Documentation
 
@@ -416,6 +484,9 @@ See `docs/architecture.md` for current boundaries, `docs/math-spec.md` for norma
 - [`docs/verification.md`](docs/verification.md): golden-example calculation, equation-to-test mapping, reference-test scope, and reproducibility.
 - [`docs/glossary.md`](docs/glossary.md): project terminology and mathematical symbols.
 - [`docs/limitations.md`](docs/limitations.md): model, capability, numerical, and interpretation limits.
+- [`docs/worked-examples-0.3.0.md`](docs/worked-examples-0.3.0.md): approved multilayer training, temporal gradients, SGD, and frozen-inference calculations; [EP03-02 evidence](docs/plans/SPL03-012.md) records numerical implementation and [EP03-03 evidence](docs/plans/SPL03-021.md) records CLI/model delivery.
+- [`docs/worked-examples-0.4.0.md`](docs/worked-examples-0.4.0.md): complete proposed local-learning and neuron-state calculations.
+- [`docs/worked-recurrence-0.4.0.md`](docs/worked-recurrence-0.4.0.md): complete proposed recurrent forward, gradient, weight-update, and inference calculations.
 
 ## Development
 
@@ -441,7 +512,7 @@ The required gate excludes external reference libraries. CI runs `pytest -m refe
 
 ## Limitations
 
-SpikeLab SNN is an unbatched, feedforward, fixed-weight educational simulator. It has no training, biologically calibrated membrane model, hardware energy measurement, continuous-time LIF solver, or multi-spike-per-step representation. Encoder-only milliseconds and Hz do not change these limits. See [`docs/limitations.md`](docs/limitations.md).
+SpikeLab SNN is an unbatched, feedforward educational simulator. Its `0.3.0` learning path is limited to two soft-reset dense layers, the approved surrogate, and plain SGD. It has no biologically calibrated membrane model, hardware energy measurement, continuous-time LIF solver, or multi-spike-per-step representation. Encoder-only milliseconds and Hz do not change these limits. See [`docs/limitations.md`](docs/limitations.md).
 
 ## License
 

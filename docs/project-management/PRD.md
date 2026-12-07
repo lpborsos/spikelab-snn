@@ -22,7 +22,7 @@ SpikeLab SNN is a small, from-scratch spiking neural network simulator intended 
 
 The project-wide guiding pillar is **to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics**. The fixed-weight MVP below is the first stage, not a permanent exclusion of learning. Each later stage must retain explicit equations, short worked examples, observable intermediate values, and independently verified results.
 
-The [0.3.0 PRD](PRD-0.3.0.md) and [0.4.0 PRD](PRD-0.4.0.md) define future learning scope. They do not change this document's `0.1.0` acceptance history or claim those capabilities are implemented.
+The [0.3.0 PRD](PRD-0.3.0.md) records completed two-layer learning and its [release acceptance](../plans/SPL03-032.md#release-completion); the [0.4.0 PRD](PRD-0.4.0.md) defines future learning scope. These do not change this document's `0.1.0` acceptance history. Completion of `0.3.0` does not authorize tagging or publication.
 
 The original `0.1.0` scope provides:
 
@@ -1913,7 +1913,7 @@ After inserting [encoding expansion](PRD-0.2.0.md) as `v0.2.0`, the maintainer a
 - A custom surrogate-gradient backward rule with an explicit hard-spike forward calculation.
 - The smallest multilayer dense SNN and short sequence that demonstrate gradients between layers and through time.
 - Frozen proposed updates, plain gradient-descent updates, and inference with learned weights.
-- Independent backward-rule checks and a tiny mathematical ANN baseline, not benchmark competition.
+- Independent backward-rule checks.
 
 See [PRD-0.3.0](PRD-0.3.0.md). Keep thresholds and leak fixed in the basic training examples; do not add a general-purpose training framework.
 

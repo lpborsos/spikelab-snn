@@ -77,7 +77,7 @@ def validate_shape(
 def validate_finite(array: NDArrayFloat, *, name: str) -> None:
     """Reject NaN and positive or negative infinity."""
     invalid = np.argwhere(~np.isfinite(array))
-    if invalid.size == 0:
+    if len(invalid) == 0:
         return
     first_index = tuple(int(index) for index in invalid[0])
     raise ConfigurationError(

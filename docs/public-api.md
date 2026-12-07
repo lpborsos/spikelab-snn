@@ -2,7 +2,13 @@
 
 This page gives one minimal use of each supported Python API. Imports from names beginning with an underscore are internal. The CLI module is documented through `spikelab-snn --help`; its parser helpers are not library APIs.
 
-Examples describe implemented `0.2.0` capabilities. Keep them small and expose their mathematical inputs and results; the purpose is understanding the calculation, not concealing it behind a high-level framework. Planned training and learned-weight inference contracts belong to the [0.3.0 PRD](project-management/PRD-0.3.0.md), with local learning and neuron extensions in the [0.4.0 PRD](project-management/PRD-0.4.0.md). Those plans do not introduce importable APIs until implementation and verification are complete.
+Examples cover preserved `0.2.0` behavior and the completed `0.3.0` two-layer numerical, configuration, CLI, and model-persistence paths. The [frozen 0.3.0 contract](plans/SPL03-003.md) defines these interfaces. Local learning and neuron extensions remain future, unapproved requirements in the [0.4.0 PRD](project-management/PRD-0.4.0.md). The maintainer approved `0.3.0` completion on 2026-10-17 after successful platform CI; it is not tagged or published.
+
+The [executable teaching inventory](worked-examples-0.3.0.md#executable-inventory)
+uses these public operations and the shipped TOML files. Run
+`python examples/training_walkthrough.py` for checked intermediate arrays,
+explicit application, and fresh-process frozen reload. [SPL03-032](plans/SPL03-032.md#release-completion)
+records installed-wheel verification, platform CI, and maintainer completion approval; tagging and publication are not authorized.
 
 ## Package metadata
 
@@ -11,6 +17,189 @@ import spikelab_snn
 
 print(spikelab_snn.__version__)
 ```
+
+## Two-layer frozen forward
+
+The `0.3.0` EP03-02 numerical path composes two owned `DenseLIFNetwork`
+layers. Both must use soft reset; output input width must equal hidden width.
+`simulate_two_layer` uses current-timestep hidden spikes, with no inter-layer
+delay, and returns named `.hidden` and `.output` `SimulationResult` traces.
+Inference requires no target or learning settings.
+
+```python
+import numpy as np
+
+from spikelab_snn.network import DenseLIFNetwork, TwoLayerNetwork
+from spikelab_snn.simulation import simulate_two_layer
+from spikelab_snn.types import ResetMode
+
+layer = DenseLIFNetwork(
+    weights=np.array([[0.8]]),
+    threshold=np.array([1.0]),
+    beta=np.array([0.5]),
+    reset_mode=ResetMode.SOFT,
+    initial_membrane=np.zeros(1),
+)
+network = TwoLayerNetwork(hidden=layer, output=layer)
+spikes = np.ones((3, 1), dtype=np.bool_)
+forward = simulate_two_layer(spikes, network)
+print(forward.hidden.output_spikes[:, 0])  # [False, True, False]
+print(forward.output.membrane_pre_reset[:, 0])  # [0.0, 0.8, 0.4]
+print(forward.output.output_spikes[:, 0])  # [False, False, False]
+```
+
+Arrays are owned, C-contiguous, read-only snapshots. Each sequence starts from
+the network's fixed initial membranes. Invalid shapes raise `ShapeError`;
+invalid supplied values or unsupported reset modes raise `ConfigurationError`;
+non-finite computed currents or membranes raise `SimulationError`.
+
+### Trained-model persistence
+
+`serialization.save_model(network, directory, force=False)` writes `model.json`
+and lossless `parameters.npz`, returning `ModelPaths.metadata` and `.parameters`.
+`serialization.load_model(directory)` returns an owned `TwoLayerNetwork` without
+reading training evidence, targets, or learning settings. Run `simulate_two_layer`
+with the loaded network and the same input to reproduce both layers' traces.
+The [schema](plans/SPL03-003.md#trained-model-schema-version-1) strictly validates
+eight float64 arrays and their metadata. Invalid or missing artifacts and
+overwrite conflicts raise `SerializationError`; direct overwrite requires
+`force=True`. I/O failure can leave incomplete files; no crash-atomic pair is
+promised. Legacy `save_result`/`load_result` artifacts are unchanged.
+
+### Loss, proposal, and explicit application
+
+Continue from the network and input above:
+
+```python
+from spikelab_snn.training import apply_sgd, propose_sgd, rate_loss
+
+current = network
+for iteration in range(2):
+    proposal = propose_sgd(spikes, current, target_rates=[1.0], learning_rate=0.5)
+    print(iteration, proposal.objective.loss, proposal.applied)
+    print(proposal.hidden.weight_gradient, proposal.output.weight_gradient)
+    current = apply_sgd(proposal)
+
+final_forward = simulate_two_layer(spikes, current)
+final_objective = rate_loss(final_forward.output.output_spikes, [1.0])
+print(final_objective.loss)  # 0.0
+print(final_forward.output.output_spikes[:, 0])  # [True, True, True]
+```
+
+The pre-update losses are `1/2` and `2/9`; the extra final inference has loss
+zero. Final weights are approximately `1.128264184457218` and
+`1.0834365477652739`. The original network remains at `0.8` for both matrices.
+Each iteration reinitializes membrane; only weights carry forward.
+
+`rate_loss` accepts strict Boolean `(T,O)` spikes and finite real non-Boolean
+targets of exact shape `(O,)`, bounded by `[0,1]`. Learning rate must be finite,
+real, non-Boolean, and positive. Supplied object/string/complex target arrays,
+implicit reshaping, batching, and hard reset are rejected.
+
+`propose_sgd` snapshots the network and runs forward plus full BPTT together;
+there is no external cached-trace argument. Its `.forward`, `.objective`,
+`.network`, and `.proposed_network` distinguish observed, original, and candidate
+values. `.hidden` and `.output` expose all nine `LayerGradient` arrays:
+`surrogate`, `reset_derivative`, `spike_adjoint`, `temporal_adjoint`,
+`local_contribution`, `temporal_contribution`, `membrane_adjoint`,
+`weight_contributions`, and `weight_gradient`. See the
+[field definitions](plans/SPL03-003.md#results-diagnostics-and-ownership) and
+[full calculations](worked-examples-0.3.0.md).
+
+`apply_sgd` accepts a package-produced proposal and recomputes both applied
+matrices from its original snapshot and recorded gradients. Reapplying the same
+proposal returns equal, separately owned networks, not another cumulative
+update. The historical proposal always remains `.applied=False`. Computed
+non-finite intermediates or weights raise `SimulationError` without a returned
+partial update. No operation consumes randomness.
+
+The internal fixed-count application loop validates a positive non-Boolean
+update count and streams update records plus a final report; it is not a public
+trainer API. EP03-03 exposes the separate configuration and CLI flows below.
+Hard-rate loss need not decrease for arbitrary networks or learning rates.
+
+## Training and frozen inference configuration
+
+`config.parse_training_config(mapping)` and `load_training_config(path)` return
+an owned `TrainingConfig`; `parse_inference_config(mapping)` and
+`load_inference_config(path)` return an owned `InferenceConfig`.
+Loaders read TOML. `TrainingConfig.as_dict()` returns the effective configuration
+with normalized vectors and explicit zero initial states. Configuration errors,
+including unknown/incompatible fields and bad numerical shapes, raise
+`ConfigurationError`; no numerical calculation is performed during parsing.
+
+Save this approved two-update fixture as `training.toml`:
+
+```toml
+[input]
+spikes = [[true], [true], [true]]
+
+[network.hidden]
+weights = [[0.8]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+
+[network.output]
+weights = [[0.8]]
+threshold = 1.0
+beta = 0.5
+reset_mode = "soft"
+
+[training]
+mode = "apply"
+target_rates = [1.0]
+learning_rate = 0.5
+updates = 2
+```
+
+Only `initial_membrane` may be omitted from each layer, selecting zeros.
+When supplied it must be a vector. Threshold and beta accept scalars or vectors;
+all numerical values must be finite real non-Booleans. Inputs must be Boolean,
+not integer 0/1. No encoder, clock, dataset, batch, or CLI weight overrides are
+accepted. Dimensions come from the arrays, not separate configuration fields.
+
+```bash
+python -m spikelab_snn train --config training.toml --output artifacts/model --json
+```
+
+This performs exactly two applied updates, reporting losses `1/2 -> 2/9 -> 0`
+and output spike trains `000 -> 001 -> 111`. Each iteration starts from the fixed
+initial membranes. Every update includes original/proposed/applied matrices and
+all forward/backward diagnostics. `--output` is optional; it saves the last
+iterate to a unique `<epoch_ns>-model` sibling only after successful calculation.
+Use the terminal record's `model_directory`, not the requested path.
+For a proposal without learning, change `mode` to `"walkthrough"` and remove
+`updates`; omit `--output`. Walkthrough reports `applied=false` and zero completed
+updates. It does not save or apply a proposal.
+
+Save the inference-only configuration as `input.toml`:
+
+```toml
+[input]
+spikes = [[true], [true], [true]]
+```
+
+```bash
+python -m spikelab_snn infer --model artifacts/ACTUAL-RUN-DIRECTORY --config input.toml --json
+```
+
+Replace the model path with the emitted `model_directory`. Inference reads only
+model parameters and Boolean input; it never reads targets, learning settings,
+or training evidence. All initial settings come from the saved model.
+The equivalent `spikelab-snn train` and `spikelab-snn infer` commands work.
+Omit `--json` for layer/field and time/index tables.
+
+JSON output uses the [versioned diagnostic schema](plans/SPL03-003.md#versioned-json-diagnostic-records):
+one walkthrough or inference record, or exactly the requested ordered update
+records followed by `complete`. Require both successful exit and the terminal
+record; a late failure can leave earlier update records on stdout. No complete
+record is emitted on failure. Model output includes `training-evidence.json`
+with effective original configuration, environment, count, and initial/final
+objective; this is provenance, not a resumable checkpoint. An I/O failure may
+leave incomplete artifacts and returns status 4, without claiming rollback.
+Configuration/usage errors return 2; numerical errors and a valid inference
+input/model width mismatch return 3. Malformed models return 4.
 
 ## Encoding
 

@@ -23,13 +23,21 @@ from spikelab_snn.config import (
     encoder_seed,
     encoder_to_dict,
     input_metadata,
+    load_inference_config,
+    load_training_config,
     parse_config,
     parse_encoder,
     parse_input,
     parse_settings,
     read_config,
 )
-from spikelab_snn.configured import build_encoder, encode_input, run_config
+from spikelab_snn.configured import (
+    _inference_report,
+    _training_reports,
+    build_encoder,
+    encode_input,
+    run_config,
+)
 from spikelab_snn.decoding import FirstSpikeDecoder, SpikeCountDecoder
 from spikelab_snn.exceptions import (
     ConfigurationError,
@@ -330,6 +338,73 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_json_argument(inspect)
     inspect.set_defaults(handler=_inspect_result)
+    train = commands.add_parser(
+        "train",
+        help="Inspect a two-layer SGD proposal or apply a declared update count.",
+        description=(
+            "Read strict direct-Boolean two-layer TOML. training.mode must explicitly "
+            "select walkthrough (proposal only) or apply (positive updates count)."
+        ),
+        formatter_class=_HelpFormatter,
+        epilog=(
+            "Example:\n  spikelab-snn train --config training.toml --output artifacts/model --json"
+        ),
+    )
+    train.add_argument(
+        "--config",
+        type=Path,
+        required=True,
+        metavar="FILE",
+        help="Required training TOML: input spikes, hidden/output layers, and training settings.",
+    )
+    train.add_argument(
+        "--output",
+        type=Path,
+        metavar="DIRECTORY",
+        help=(
+            "Apply mode only: save final model and training evidence in a unique "
+            "<epoch_ns>-<name> sibling after successful calculation. No implicit overwrite."
+        ),
+    )
+    train.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit versioned JSONL diagnostics: walkthrough, or updates then complete.",
+    )
+    train.set_defaults(handler=_train)
+
+    infer = commands.add_parser(
+        "infer",
+        help="Run frozen two-layer inference from a saved model.",
+        description=(
+            "Load model.json and parameters.npz, then run both layers from their saved "
+            "initial states. No target, learning settings, training, or model overrides."
+        ),
+        formatter_class=_HelpFormatter,
+        epilog="Example:\n  spikelab-snn infer --model artifacts/RUN --config input.toml --json",
+    )
+    infer.add_argument(
+        "--model",
+        type=Path,
+        required=True,
+        metavar="DIRECTORY",
+        help="Required trained-model directory; training evidence is not read.",
+    )
+    infer.add_argument(
+        "--config",
+        type=Path,
+        required=True,
+        metavar="FILE",
+        help="Required TOML containing only [input] spikes, a nonempty Boolean matrix.",
+    )
+    infer.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit one versioned inference JSON record with both layers' forward traces.",
+    )
+    infer.set_defaults(handler=_infer)
     return parser
 
 
@@ -704,6 +779,41 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _print_error(error: Exception, *, exit_code: int) -> int:
     print(f"spikelab-snn: error: {error}", file=sys.stderr)
     return exit_code
+
+
+def _train(arguments: argparse.Namespace) -> None:
+    config = load_training_config(arguments.config)
+    for report in _training_reports(config, output=arguments.output):
+        _emit_training_report(report, json_output=arguments.json_output)
+
+
+def _infer(arguments: argparse.Namespace) -> None:
+    config = load_inference_config(arguments.config)
+    report = _inference_report(config, arguments.model)
+    _emit_training_report(report, json_output=arguments.json_output)
+
+
+def _emit_training_report(report: Mapping[str, object], *, json_output: bool) -> None:
+    if json_output:
+        print(json.dumps(report, allow_nan=False, separators=(",", ":")), flush=True)
+        return
+    print(f"\nTwo-layer {report['kind']}", flush=True)
+    rows: list[tuple[object, ...]] = []
+
+    def append_rows(path: str, value: object) -> None:
+        if isinstance(value, Mapping):
+            for key, child in value.items():
+                if path == "proposal" and key == "network":
+                    key = "original_network"
+                append_rows(f"{path}.{key}" if path else str(key), child)
+        elif isinstance(value, list) and value and isinstance(value[0], list):
+            for index, row in enumerate(value):
+                rows.append((path, index, row))
+        else:
+            rows.append((path, "-", value))
+
+    append_rows("", report)
+    _print_table(("LAYER / FIELD", "TIME / INDEX", "VALUE"), rows, flush=True)
 
 
 def _demo_handwritten(arguments: argparse.Namespace) -> None:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from enum import StrEnum
 from math import isfinite
 from numbers import Integral, Real
@@ -86,6 +86,48 @@ class SimulationResult:
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
 
 
+@dataclass(frozen=True, slots=True)
+class TwoLayerResult:
+    """Named immutable traces from the shared two-layer forward calculation."""
+
+    hidden: SimulationResult
+    output: SimulationResult
+
+
+@dataclass(frozen=True, slots=True)
+class RateLoss:
+    """Hard output rates, owned targets, and mean half-squared rate error."""
+
+    output_rate: NDArrayFloat
+    target_rates: NDArrayFloat
+    loss: float
+
+    def __post_init__(self) -> None:
+        for name in ("output_rate", "target_rates"):
+            object.__setattr__(self, name, _readonly_copy(getattr(self, name), dtype=np.float64))
+
+
+@dataclass(frozen=True, slots=True)
+class LayerGradient:
+    """Per-timestep surrogate/BPTT diagnostics and the shared-weight gradient."""
+
+    surrogate: NDArrayFloat
+    reset_derivative: NDArrayFloat
+    spike_adjoint: NDArrayFloat
+    temporal_adjoint: NDArrayFloat
+    local_contribution: NDArrayFloat
+    temporal_contribution: NDArrayFloat
+    membrane_adjoint: NDArrayFloat
+    weight_contributions: NDArrayFloat
+    weight_gradient: NDArrayFloat
+
+    def __post_init__(self) -> None:
+        for field in fields(self):
+            object.__setattr__(
+                self, field.name, _readonly_copy(getattr(self, field.name), dtype=np.float64)
+            )
+
+
 def _readonly_copy(
     values: np.ndarray[tuple[int, ...], np.dtype[np.generic]],
     *,
@@ -118,10 +160,13 @@ class Encoder(Protocol):
 __all__ = [
     "ArrayLike",
     "Encoder",
+    "LayerGradient",
     "NDArrayFloat",
+    "RateLoss",
     "ResetMode",
     "ShapeDimension",
     "SimulationResult",
     "SpikeArray",
     "SpikeEvent",
+    "TwoLayerResult",
 ]

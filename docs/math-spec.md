@@ -1,7 +1,7 @@
 # SpikeLab SNN Mathematical Specification
 
-**Status:** Normative for `v0.2.0`, preserving the `v0.1.0` numerical core\
-**Sources:** [Original PRD](project-management/PRD.md), Section 10; [0.2.0 PRD](project-management/PRD-0.2.0.md), Sections 10 and 11; [ADR-0002](adr/0002-encoding-inputs-and-clock.md).
+**Status:** Normative for completed `0.3.0`, including preserved `v0.2.0` behavior and EP03-02/03 numerical and application paths; `0.3.0` is not tagged or published\
+**Sources:** [Original PRD](project-management/PRD.md), Section 10; [0.2.0 PRD](project-management/PRD-0.2.0.md), Sections 10 and 11; [ADR-0002](adr/0002-encoding-inputs-and-clock.md); [ADR-0003](adr/0003-explicit-two-layer-training.md).
 
 Code, tests, examples, and documentation must follow this specification. Changing an equation, comparison operator, indexing rule, array orientation, dtype convention, or update order requires maintainer approval and an ADR.
 
@@ -9,11 +9,13 @@ Code, tests, examples, and documentation must follow this specification. Changin
 
 The guiding pillar is to perform mathematical simulation or inference and training of spiking neural networks at its most simple basic form to demonstrate understanding of the mathematics. Each new rule must name its variables, shapes, units or step-based interpretation, initial conditions, operation order, and boundary conventions, and include a short worked calculation with intermediate values.
 
-This document remains normative for implemented `0.2.0`. The [0.3.0 training PRD](project-management/PRD-0.3.0.md) and [0.4.0 extension PRD](project-management/PRD-0.4.0.md) contain future requirements and proposed choices. Before implementing them, obtain maintainer approval and an accepted ADR, then extend this specification without changing legacy equations implicitly.
+The existing `0.2.0` equations remain unchanged. The `0.3.0` directions and reviewed fixtures were approved on 2026-10-12; the concrete tolerances and conditional numerical implementation authorization were approved on 2026-10-13 in [ADR-0003](adr/0003-explicit-two-layer-training.md). EP03-01 completed readiness; EP03-02 implements the training section below and EP03-03 exposes it through configuration, CLI, and inference-only model persistence without new equations. The [0.4.0 extension PRD](project-management/PRD-0.4.0.md) still contains proposed choices requiring its own approval.
 
 Learning specifications must distinguish hard-spike forward behavior from a substituted backward derivative; define the loss, reset differentiation, inter-layer timing, temporal boundary conditions, and parameter update order. A surrogate gradient is not claimed to be the exact derivative of the discontinuous forward model. Local plasticity specifications must define event pairing, ties, reward timing, and whether updates are accumulated or applied during a run. Recurrence must identify its feedback delay and gradient paths.
 
 For every teaching example, distinguish fixed hyperparameters, mutable simulation state, learnable parameters, proposed updates, and applied updates. Inference uses the same forward equations with weights frozen. A single applied learning update is real training; a frozen calculation of that update is a demonstration without parameter learning.
+
+Complete calculations are written in the [multilayer training walkthroughs](worked-examples-0.3.0.md), [local-learning and neuron-state walkthroughs](worked-examples-0.4.0.md), and [recurrent learning walkthrough](worked-recurrence-0.4.0.md). They include reasons for the formulas and chosen values, full substituted arithmetic, and final outcomes. The approved `0.3.0` fixtures illustrate the normative training section below without changing legacy equations; the `0.4.0` conventions remain proposed.
 
 ## Symbols, indexing, and shapes
 
@@ -314,3 +316,92 @@ The period is finite and positive. Magnitude one fires at `0, P, 2P, ...`. Zero 
 ### Independent datasets
 
 Each record starts from its own first sample/event origin and the configured initial membrane. Delta differences do not bridge records, and phase, burst, and Poisson schedules restart at relative zero. Only the local RNG stream advances across records. Parse and encode the entire dataset before simulation, output, or artifact allocation. Replay of a later stochastic record requires the preceding ordered records or its saved spike trace, not merely the original seed.
+
+## Version 0.3.0 two-layer supervised training
+
+This section is approved under ADR-0003 and implemented by EP03-02's Python numerical operations, with EP03-03 configuration/CLI and model persistence. Exactly two matrices learn: `W1` with shape `(H,E)` and `W2` with shape `(O,H)`. Dimensions and `T` are positive non-Boolean integers. Input `X` has strict Boolean shape `(T,E)`. Each layer's finite float64 thresholds, decay factors, and initial post-reset membrane have shape `(H,)` or `(O,)`; thresholds are positive and decay lies in `[0,1]`. Initial states default to zero and remain fixed. Weights are finite float64 and may be negative or zero. No batching, recurrence, biases, trainable neuron settings, or encoder gradients are defined.
+
+### Forward order and frozen inference
+
+At each `t=0,...,T-1`, finish the hidden layer before the output layer. Use the current hidden spikes immediately, not after a delay:
+
+```text
+A1[t] = X[t]
+I1[t] = W1 @ A1[t]
+U1_pre[t] = beta1 * U1_post[t-1] + I1[t]
+S1[t] = U1_pre[t] >= theta1
+U1_post[t] = U1_pre[t] - theta1 * S1[t]
+
+A2[t] = S1[t]
+I2[t] = W2 @ A2[t]
+U2_pre[t] = beta2 * U2_post[t-1] + I2[t]
+S2[t] = U2_pre[t] >= theta2
+U2_post[t] = U2_pre[t] - theta2 * S2[t]
+```
+
+Index `-1` denotes the supplied initial post-reset state, not a previous record. Spikes are Boolean and act as zero/one in products; all current and membrane traces are float64 with shape `(T,layer_width)`. This path supports soft reset only. Existing single-layer hard and soft reset remain unchanged. Frozen inference and training use the same forward calculation; inference receives neither targets nor learning/backward settings and never applies updates.
+
+### Rate objective and surrogate
+
+Targets `y` are finite float64 rates of exact shape `(O,)`, with each value in `[0,1]`, not class IDs or inferred one-hot labels:
+
+```text
+r[j] = sum_t S2[t,j] / T
+L = sum_j (r[j] - y[j])**2 / (2 * O)
+dL/dS2[t,j] = (r[j] - y[j]) / (O * T)
+g(z) = 1 / (1 + abs(z))**2
+backward substitute: dS/dU_pre := g(U_pre - theta)
+dU_post/dU_pre := 1 - theta * g(U_pre - theta)
+```
+
+The surrogate's scale is fixed at one and used only backward. At threshold equality the hard spike is true and `g=1`. Differentiate soft reset through its spike dependence; do not detach or clamp the reset derivative, even when negative. The hard-forward loss can be flat or discontinuous and need not decrease after every surrogate update. No smooth forward substitution or auxiliary objective is permitted.
+
+### Full reverse recurrence
+
+Let `D_l[t]` be the adjoint of pre-reset membrane and `Q_l[t]` the contribution arriving through future post-reset state. Iterate time backward, output before hidden:
+
+```text
+D_l[T] = 0
+Q_l[t] = beta_l * D_l[t+1]
+B2[t] = (r - y) / (O * T)
+B1[t] = W2.T @ D2[t]
+D_l[t] = Q_l[t] + g(U_l_pre[t] - theta_l) * (B_l[t] - theta_l * Q_l[t])
+C1[t] = outer(D1[t], X[t])
+C2[t] = outer(D2[t], S1[t])
+G1 = sum_t C1[t]
+G2 = sum_t C2[t]
+```
+
+`g`, `Q`, `B`, and `D` have per-layer trace shape `(T,layer_width)`, `C1` has `(T,H,E)`, and `C2` has `(T,O,H)`. `G1` and `G2` match their respective weight shapes. All numerical diagnostics are float64. The terminal zero is a boundary condition, not an extra simulated timestep. Include every timestep exactly once, including the final loss contribution; `T=1` has zero future contribution.
+
+Use the same unchanged parameter snapshot for the forward trace, downstream projection, and both matrix gradients. Initial states are constants: do not differentiate them as parameters or connect gradients to previous records. Full BPTT has no truncation window. Independently derived scalar arithmetic and asymmetric fixtures verify the declared backward rule; finite differences of the hard-spike loss are not its derivative oracle.
+
+### Proposed and applied SGD
+
+For finite strictly positive non-Boolean learning rate `eta`:
+
+```text
+W1_new = W1 - eta * G1
+W2_new = W2 - eta * G2
+```
+
+Calculate both gradients before either update. Gradient/proposal inspection leaves parameters, inputs, targets, settings, initial states, and prior results unchanged. Explicit application returns new owned parameters; fixed settings remain the same. Reject malformed shapes/dtypes, unsupported reset choices, and non-finite inputs or intermediate/results before exposing a partially applied update. Stored arrays are owned and read-only under the existing ownership convention.
+
+A repeated run performs exactly a declared positive non-Boolean integer number of updates. Each iteration starts from the same supplied initial states with the current weights and same input; no trace or membrane state carries between iterations. An extra final forward/loss report evaluates the last applied weights. No adaptive stopping, best-iterate selection, silent clipping, rate changes, or hidden restart is permitted. Explicit inputs and weights consume no randomness.
+
+### Approved teaching evidence and tolerances
+
+The [worked examples](worked-examples-0.3.0.md) supply the exact fixtures and intermediate calculations. The scalar three-step run starts with `W1=W2=4/5`, all input spikes true, thresholds 1, decay `1/2`, zero initial states, target 1, learning rate `1/2`, and exactly two updates. Loss must follow `1/2, 2/9, 0`, with output trains `[0,0,0]`, `[0,0,1]`, `[1,1,1]`. One-step scalar and asymmetric one-/three-step examples additionally expose the layer and matrix/time paths. These are bounded teaching outcomes, not convergence guarantees.
+
+- Full-precision independent references for the short float64 fixtures use `rtol=1e-12`, `atol=1e-14`: `abs(actual-reference) <= 1e-14 + 1e-12*abs(reference)` per finite numerical value. This covers forward traces, rates/loss, surrogate/reset terms, adjoints, per-step/summed gradients, updates, and frozen-inference traces. NaNs do not compare equal.
+- Exact fractions, shapes, dtypes, Boolean spikes, counts, modes, and threshold decisions require exact agreement. Never apply tolerance to `>=`.
+- Twelve-place decimal transcription permits `5e-13` absolute rounding error evaluated with exact rational/decimal arithmetic. If comparing float64 directly with parsed display decimals is unavoidable, use `rtol=0`, `atol=5.1e-13` for these fixtures. Printed values are not implementation gradient oracles or continuation weights.
+- Persistence preserves the actual computed parameter array bits exactly. Same-environment deterministic replay with identical operation order is exact; cross-environment numerical comparisons use the fixture bound with exact spikes. Do not promise universal cross-platform/BLAS bitwise training identity.
+- These bounds do not cover arbitrary lengths or magnitudes. A different fixture tolerance requires justified review, never automatic widening after a failure. Non-finite arithmetic always fails.
+
+The [executable inventory](worked-examples-0.3.0.md#executable-inventory) now
+checks these approved fixtures through installed package operations, including
+both applied iterations and fresh-process inference. [SPL03-031](plans/SPL03-031.md)
+links the independent rational oracle and boundary regressions; no equations or
+tolerances changed during teaching delivery. [Release completion](plans/SPL03-032.md#release-completion)
+records successful platform CI and maintainer approval on 2026-10-17, not authorization to tag or publish. Completion does not imply a general convergence result.

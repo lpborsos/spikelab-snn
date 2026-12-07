@@ -6,7 +6,7 @@ SpikeLab SNN verifies its own mathematical contract. [`math-spec.md`](math-spec.
 
 The project demonstrates mathematics through the simplest complete simulations of inference and learning. Verification must explain why a result is correct: use independent short calculations of state transitions, derivatives or plasticity terms, and weight updates. Coverage percentages and successful execution cannot replace those calculations.
 
-For future [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-management/PRD-0.4.0.md) work, require:
+The accepted [0.3.0](project-management/PRD-0.3.0.md) evidence and proposed [0.4.0](project-management/PRD-0.4.0.md) work follow these requirements:
 
 - A smallest teaching example plus a slightly larger asymmetric oracle where needed to detect orientation or missing gradient paths.
 - Separate evidence for forward inference, frozen proposed updates, applied updates, and inference with the resulting parameters.
@@ -16,6 +16,94 @@ For future [0.3.0](project-management/PRD-0.3.0.md) and [0.4.0](project-manageme
 - Actual runnable examples and the full release gate before claiming implementation complete. A proposed example or future acceptance table is not passed evidence.
 
 Keep adaptive thresholds, refractory periods, and local learning demonstrations separately testable. Do not infer support for every combination from passing isolated examples. The records below concern existing releases only.
+
+### Complete learning calculations and approval status
+
+The [0.3.0 walkthroughs](worked-examples-0.3.0.md), [0.4.0 local/state walkthroughs](worked-examples-0.4.0.md), and [0.4.0 recurrent walkthrough](worked-recurrence-0.4.0.md) provide the actual step-by-step mathematics, not only an inventory of examples to write. Each method identifies inputs, parameters, hyperparameters, and states; explains formula/value choices; substitutes numbers throughout the calculation; and finishes with the resulting weights or state and inference outcome.
+
+Check every displayed sequence and update using full-precision arithmetic, with exact fractions where practical. For temporal and multilayer gradients, an independent forward-sensitivity calculation through the declared surrogate graph can check a hand-derived reverse pass without finite-differencing hard spikes. Numerical agreement checks arithmetic under a convention; it neither approves that convention nor proves any future package implementation.
+
+The `0.3.0` directions, fixtures, and concrete [numerical tolerance policy](math-spec.md#approved-teaching-evidence-and-tolerances) are accepted under ADR-0003. [EP03-01](plans/SPL03-003.md) freezes interfaces and records schema/readiness smoke evidence; it does not establish production training or release completion. Use full-precision independent references for numerical tests, exact spikes and saved parameter bits, and separate allowances only for rounded documentation displays. The `0.4.0` extensions still require their own approval.
+
+### EP03-02 numerical implementation evidence
+
+The accepted `0.3.0` numerical core is implemented, independently tested, and directly
+exercised; [SPL03-010](plans/SPL03-010.md), [SPL03-011](plans/SPL03-011.md),
+and [SPL03-012](plans/SPL03-012.md) record ordered evidence and the local gate.
+`tests/test_two_layer.py` checks full forward traces and boundaries.
+`tests/test_training.py` uses exact rational scalar forward sensitivities
+independent of production's reverse recurrence to check all nine gradient fields,
+both matrices, reset/time paths, ownership, and failure behavior.
+`tests/test_training_run.py` exercises actual fixed-count application and final
+inference, including caller mutation during streaming and failure without a
+completion report.
+
+The direct two-update smoke observes losses `1/2, 2/9, 0` and output trains
+`000, 001, 111`. These are numerical EP03-02 results, not installed teaching
+inventory, CLI, saved-model reload, remote CI, or `0.3.0` release evidence.
+Use `.venv/bin/pytest tests/test_two_layer.py tests/test_training.py tests/test_training_run.py -q`
+for the focused numerical gate.
+
+### EP03-03 application and model evidence
+
+[SPL03-020](plans/SPL03-020.md) and [SPL03-021](plans/SPL03-021.md) record the
+ordered persistence and CLI implementation, focused checks, direct CLI smoke,
+and repository gate. `tests/test_model_serialization.py` verifies lossless
+settings, malformed artifacts, overwrite policy, and fresh-process forward
+equivalence. `tests/test_training_config.py` covers strict schemas and ownership;
+`tests/test_training_cli.py` exercises real subprocess modes, complete diagnostic
+records, approved arithmetic, evidence output, reload, and failure statuses.
+
+The direct CLI smoke observes losses `1/2, 2/9, 0`, trained matrices
+`[[1.128264184457218]]` and `[[1.0834365477652739]]`, and final output `111`.
+Separate-process inference matches all ten forward arrays exactly. Walkthrough
+reports zero applied updates. These contribute EP03-03 evidence to EV03-04/06;
+they do not complete EP03-04's teaching inventory, release ledger, or remote CI.
+
+```bash
+.venv/bin/pytest tests/test_core.py tests/test_model_serialization.py tests/test_training_config.py tests/test_training_cli.py -q
+```
+
+### EP03-04 teaching and release evidence
+
+[SPL03-030](plans/SPL03-030.md) records actual execution of the Python walkthrough
+and all five shipped TOMLs; [SPL03-031](plans/SPL03-031.md) maps Section 7
+regressions to their independent numerical or consumer-visible assertions.
+Initial focused tests passed (278); the initial non-reference suite passed
+(731 tests, 2 optional-reference deselections, 93.48% coverage). After authorized
+candidate preparation, 76 focused metadata/CLI/persistence tests and the full
+730-test suite passed, again with 2 deselections and 93.48% coverage. The count
+difference is removal of a literal-version scaffold assertion, not numerical
+or consumer-contract coverage. Both whole-tree format checks, lint, typing,
+build, and the `0.3.0` clean-wheel teaching/reload smoke also passed.
+
+The [release ledger](plans/SPL03-032.md#executed-release-evidence-ledger) records
+the exact environment, fixture commands, expected/actual values, clean-wheel
+execution outside the checkout, and fresh-process replay of all ten forward
+arrays and eight parameter arrays. It preserves initial failures and authorization
+boundaries separately from subsequent successful gates. Local numerical success
+alone is not platform CI or maintainer release completion.
+
+On 2026-10-17, the maintainer approved `0.3.0` completion and closure of EP03-04.
+[CI run 39010266228](https://github.com/lpborsos/spikelab-snn/actions/runs/39010266228)
+passed on SHA `65095da200aa4366217549858950a27ed8924cb0`: Ubuntu Python 3.11/3.12,
+Windows Python 3.12, optional snnTorch, dependency audit, and candidate
+distributions all passed. [SPL03-032, EV03-07, and all `0.3.0` acceptance
+criteria are complete](plans/SPL03-032.md#release-completion).
+`0.3.0` is complete; not tagged or published. Tagging and publication are not authorized.
+
+```bash
+python examples/training_walkthrough.py
+python -m spikelab_snn train --config examples/training-one-step.toml --json
+python -m spikelab_snn train --config examples/training-bptt.toml --json
+python -m spikelab_snn train --config examples/training-one-update.toml --json
+python -m spikelab_snn train --config examples/training-repeated.toml --json
+```
+
+See the [executable inventory](worked-examples-0.3.0.md#executable-inventory)
+for saved-model and target-free inference commands. The maintainer authorized
+format-only repair of the eight review notes and `0.3.0` candidate metadata;
+the candidate gate results are recorded separately from the initial failures.
 
 ## Golden handwritten example
 
@@ -173,7 +261,7 @@ Known differences remain explicit:
 - SpikeLab SNN fires on `U_pre >= theta`; snnTorch's disabled-surrogate path fires on `U > theta`. Threshold-equality behavior is therefore excluded from the comparison and remains covered by SpikeLab SNN's own unit tests.
 - SpikeLab SNN validates `beta` in `[0, 1]`; snnTorch clips `beta` during its forward pass. The comparison supplies already-valid values and does not compare invalid-input policy.
 - snnTorch defaults to subtractive reset with delayed reset, while SpikeLab SNN requires an explicit hard or soft reset applied in the firing timestep. The tests override both snnTorch defaults.
-- snnTorch supports training, batching, autograd, and accelerator execution that are outside SpikeLab SNN's model and comparison scope.
+- snnTorch's training APIs, batching, autograd, and accelerator execution are outside this forward-only comparison's scope. SpikeLab SNN's explicit two-layer training is verified independently above.
 
 The `reference` extra and separate CI job are development-only. Production code never imports PyTorch or snnTorch, and the required suite excludes marked tests with `-m "not reference"`.
 
@@ -206,7 +294,7 @@ python -m build
 
 ## Release gate
 
-CI runs the required gate on Python 3.11 and 3.12 on Linux and Python 3.12 on Windows. It executes all thirteen handwritten files and existing Python examples, audits dependencies, builds source and wheel distributions, and exercises a clean installed wheel including expanded encoders. Candidate tags must match `pyproject.toml`. The workflow retains artifacts but has no publication step. Local Linux verification cannot establish a green Windows job; platform CI remains a separate required pre-tag check. Current implementation evidence is recorded in [the release task plan](plans/SPL02-001.md).
+CI runs the required gate on Python 3.11 and 3.12 on Linux and Python 3.12 on Windows. Its commands execute all thirteen handwritten files, existing Python examples, and the new checked training walkthrough/TOMLs; audit dependencies; build source and wheel distributions; and exercise a clean installed wheel including expanded encoders, training, and frozen reload. Candidate tags must match `pyproject.toml`. The workflow retains artifacts but has no publication step. [CI run 39010266228](https://github.com/lpborsos/spikelab-snn/actions/runs/39010266228) passed the platform, optional-reference, audit, and distribution gates on SHA `65095da200aa4366217549858950a27ed8924cb0`; this is remote evidence, separate from the local Linux results. Historical encoding evidence is in [SPL02-001](plans/SPL02-001.md). The [0.3.0 completion record](plans/SPL03-032.md#release-completion) records all acceptance criteria complete and maintainer approval on 2026-10-17. `0.3.0` is complete; not tagged or published. Tagging and publication remain unauthorized.
 
 ### Name collision check
 

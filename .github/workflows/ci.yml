@@ -73,6 +73,11 @@ jobs:
           python examples/rate_encoding.py
           python examples/reset_comparison.py
           python examples/inhibitory_weight.py
+          python examples/training_walkthrough.py
+          python -m spikelab_snn train --config examples/training-one-step.toml --json
+          python -m spikelab_snn train --config examples/training-bptt.toml --json
+          python -m spikelab_snn train --config examples/training-one-update.toml --json
+          python -m spikelab_snn train --config examples/training-repeated.toml --json
 
       - name: Build distributions
         run: python -m build
@@ -162,6 +167,12 @@ jobs:
           .package-venv/bin/python -m spikelab_snn demo handwritten --encode direct --direct-input spikes --json
           .package-venv/bin/python -m spikelab_snn demo handwritten --encode delta --json
           .package-venv/bin/python -m spikelab_snn demo handwritten --encode population --output-encoder poisson --json
+          .package-venv/bin/python -I examples/training_walkthrough.py --output artifacts/wheel-trained-model
+          .package-venv/bin/spikelab-snn train --config examples/training-one-step.toml --json
+          .package-venv/bin/spikelab-snn train --config examples/training-bptt.toml --json
+          .package-venv/bin/spikelab-snn train --config examples/training-one-update.toml --json
+          .package-venv/bin/spikelab-snn train --config examples/training-repeated.toml --json
+          .package-venv/bin/spikelab-snn infer --model artifacts/wheel-trained-model --config examples/trained-inference.toml --json
 
       - name: Retain candidate distributions
         uses: actions/upload-artifact@v4

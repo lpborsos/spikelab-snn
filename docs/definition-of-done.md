@@ -35,9 +35,13 @@ Use this checklist before requesting review. Mark an item not applicable only wh
 - [ ] Public behavior is reflected in the README or relevant document under `docs/`.
 - [ ] Tests and documentation changed alongside behavior where applicable.
 - [ ] Screenshots are included only when visualization output changed.
-- [ ] New numerical rules have hand-checkable intermediate calculations and boundary evidence, not only aggregate accuracy or final output.
-- [ ] For learning changes, evidence distinguishes proposed from applied updates, checks caller-owned weight safety, and demonstrates inference using resulting weights.
+- [ ] Every new mathematical method has a complete plain-language example: all variables and chosen values with rationale, reasons for the formulas, each substituted calculation, intermediate results, and the final outcome. Formula lists or promises to derive an example later are insufficient.
+- [ ] For learning changes, the walkthrough includes every forward/backward or plasticity step, proposed/applied updates, and final inference using resulting weights. Repeated learning enumerates every required iteration; verification checks caller-owned weight safety and independently recomputes the arithmetic.
 - [ ] For surrogate learning, checks verify the defined backward rule without misrepresenting hard-threshold finite differences as its reference derivative.
+- [ ] Two-layer numerical completion is distinguished from training CLI/model persistence and release completion; a bounded run reports every declared update and a separate last-iterate forward/loss result.
+- [ ] Training CLI walkthrough and apply modes remain explicit; inference reloads both layers in a fresh process without training settings, malformed artifacts fail, and saved evidence is separate from inference parameters.
+- [ ] Shipped teaching scripts and TOMLs reproduce the approved examples using an installed wheel; evidence records revision, environment, expected/actual values, and fresh-process replay.
+- [ ] Release completion distinguishes local evidence from current platform CI, explicit metadata authorization, and the maintainer's completion decision; tagging/publication require separate permission.
 - [ ] Optional neuron features are tested in their required demonstrations; unsupported combinations are explicit rather than implied.
 
 ## Full verification

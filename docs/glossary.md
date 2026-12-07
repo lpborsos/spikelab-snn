@@ -96,6 +96,26 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 **Single-spike-per-step assumption**
 : A neuron emits a boolean value at each timestep, so it cannot report multiple spikes during one step.
 
+## Two-layer learning
+
+**Surrogate derivative**
+: The backward-only substitute `1/(1+abs(U_pre-theta))**2`; it is not the derivative of the hard forward spike.
+
+**Full BPTT**
+: Backpropagation through every timestep of one sequence, including differentiated soft reset and the downstream layer. The initial membrane is constant and the terminal future adjoint is zero.
+
+**Proposal**
+: A matching forward/backward snapshot with candidate SGD matrices. `SGDProposal.applied` remains false; inspection changes no parameters.
+
+**Applied update**
+: `apply_sgd` returns a new network calculated from both original gradients. Subsequent inference uses it only when explicitly selected.
+
+**Hard-rate loss**
+: Mean half-squared error between each output's Boolean spike rate and its supplied target rate. A surrogate step need not decrease it.
+
+**Last iterate**
+: The parameters after exactly the declared number of applied updates, followed by a separate final forward/loss report. The teaching run does not select a best earlier model or stop adaptively.
+
 ## Decoding and model accounting
 
 **Spike-count decoding**
@@ -105,7 +125,7 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 : Finds each output neuron's earliest spike. The earliest neuron wins; the lowest index resolves a tie. No winner is reported when no output neuron spikes.
 
 **Parameter**
-: A fixed weight. Parameters are conceptually learnable even though `v0.2.0` provides no training.
+: A weight fixed during each forward/backward pass. Two-layer training in `0.3.0` explicitly learns the two dense matrices; thresholds, decay, and initial state remain fixed.
 
 **Hyperparameter**
 : A configured model value that controls behavior but is not counted as a weight. SpikeLab SNN reports threshold and decay values in this category.
@@ -126,3 +146,9 @@ Terms use the notation from [`math-spec.md`](math-spec.md). Array orientations a
 
 **Reproducibility metadata**
 : Configuration, seed, package version, array shapes, and related values recorded with a serialized result so the run can be interpreted and attempted again.
+
+**Trained-model artifact**
+: The separate `model.json` and `parameters.npz` pair containing both learned matrices and fixed inference settings. It is neither a simulation trace nor an optimizer checkpoint; inference loading needs no target or training state.
+
+**Training evidence**
+: `training-evidence.json`, written by successful `train --output` runs. It records the effective original configuration, environment, update count, and initial/final objective separately from model parameters. Loading a model never reads it.
