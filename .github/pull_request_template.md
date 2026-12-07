@@ -1,59 +1,43 @@
-Authoritative sources: [`docs/math-spec.md`](../docs/math-spec.md) · [`docs/project-management/PRD.md`](../docs/project-management/PRD.md) · [`docs/architecture.md`](../docs/architecture.md) · [`AGENTS.md`](../AGENTS.md)
+## Summary
 
-## Task and requirements
+<!-- Problem, reason for the change, and resulting behavior. -->
 
-- Task ID:
-- Requirement IDs:
-- Related issue:
+## In scope
 
-## Observable change
+<!-- Changes delivered by this PR. -->
 
-Describe the behavior a user or caller can observe. State `No observable behavior change` only for documentation, tooling, or internal maintenance work.
+## Out of scope
 
-## Scope
+<!-- Related work intentionally excluded, or "None identified". -->
 
-- Included:
-- Explicitly excluded:
+## Related tickets
 
-## Verification
+<!-- Issues, dependent PRs, and design decisions, or "None". -->
 
-List exact commands and results.
+## Review focus and developer notes
 
-| Command                                                            | Result |
-| ------------------------------------------------------------------ | ------ |
-| Focused check                                                      |        |
-| `ruff format --check .`                                            |        |
-| `mdformat --check .`                                               |        |
-| `ruff check .`                                                     |        |
-| `mypy src/spikelab_snn`                                            |        |
-| `pytest -m "not reference" --cov=spikelab_snn --cov-fail-under=90` |        |
-| `python -m build`                                                  |        |
+<!-- Non-obvious decisions, tradeoffs, important code paths, and reviewer questions. -->
 
-## Tests and documentation
+## Validation and evidence
 
-- Tests added or updated:
-- Documentation added or updated:
-- Screenshots, only for visualization changes:
+<!-- Tested commit, environment, exact checks, actual results, and evidence links. -->
 
-## PRD and architecture
+<!-- Failures, blocked checks, and checks not run, with reasons. -->
 
-- PRD deviation: None / describe the approved deviation.
-- Mathematical-contract impact: None / link the maintainer approval and ADR.
-- New dependency: None / link the ADR.
+## Reviewer test plan
 
-## Assumptions and risks
+<!-- Prerequisites, including roles, configuration, and safe test data. -->
 
-- Assumptions:
-- Remaining risks:
+1. <!-- Action -->
+   - Expected: <!-- Observable result -->
+   - Execution: <!-- Performed with result and evidence link, or not run -->
 
-## Completion checklist
+## Impact and risks
 
-- [ ] This pull request addresses one task or a tightly coupled group.
-- [ ] Acceptance criteria are satisfied.
-- [ ] Focused behavioral tests exist and pass where behavior changed.
-- [ ] Public behavior is reflected in documentation.
-- [ ] Caller-owned inputs remain unmodified where applicable.
-- [ ] No unrelated scope, generated artifact, large binary, or unapproved dependency is included.
-- [ ] The task plan or tracker is updated.
-- [ ] CI is green.
-- [ ] I reviewed [`docs/definition-of-done.md`](../docs/definition-of-done.md).
+<!-- Affected consumers, compatibility, security/privacy, performance, and dependencies. -->
+
+<!-- Applicable tests, rules, docs, configuration, and skills updated; remaining gaps. -->
+
+## Rollout and rollback
+
+<!-- Migration, feature flags, deployment order, operational checks, recovery steps, and irreversible effects. -->
